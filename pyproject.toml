@@ -1,0 +1,12 @@
+[project]
+name = "imsa"
+version = "0.1.0"
+description = "Scraping and data analysis of IMSA and race data"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "curl-cffi>=0.15.0",
+    "pandas>=3.0.3",
+    "streamlit>=1.58.0",
+]
