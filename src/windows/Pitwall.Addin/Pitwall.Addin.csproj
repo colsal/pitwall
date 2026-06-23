@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Excel add-in (Excel-DNA). Reads the race journal and pushes live values into
+    Excel cells via RTD. READ-ONLY: it never writes to the workbook.
+
+    Build in Release to get the packed single-file .xll:
+        dotnet build -c Release
+    The .xll appears under bin\Release\... (ExcelDna.AddIn packs it automatically).
+    Confirm the exact output filename against the ExcelDna.AddIn version you install.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pulls in ExcelDna.Integration and the packing step. Pin the version. -->
+    <PackageReference Include="ExcelDna.AddIn" Version="1.8.0" />
+  </ItemGroup>
+
+</Project>

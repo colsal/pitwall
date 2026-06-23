@@ -1,0 +1,9 @@
+# Build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Excel-DNA packed output (rebuilt from source)
+*.xll

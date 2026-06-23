@@ -1,4 +1,4 @@
-# Live Race Strategy Platform — Architecture & Plan (v3)
+# Live Race Strategy Platform — Architecture & Plan (v4)
 
 **Status:** Plan only — nothing implemented yet. Target platform is Windows (move pending).
 **Scope:** (1) A bulletproof live bridge from HH Timing into the strategist's fuel/strategy
@@ -15,6 +15,17 @@ into workstreams with step-level implementation detail and per-piece user experi
 Pitwall gains concepts from adjacent fields: always-on caution repricing, opponent
 fuel-window boards (game theory), breakeven-odds framing and calibration scorecards
 (betting models), traffic-aware rejoin simulation.
+
+**v4 changes (data & ML architecture settled):** Articulates the whole system as an
+**event-sourced log with projections** (new §5.3–5.5). The **Excel bridge stays C#**
+(Excel-DNA RTD) — confirmed, not reopened — because the journal is a language-agnostic
+text seam, which makes "C# on the critical path, Python in the analytics plane" the correct
+partition rather than a compromise. Adds: a Python **shipper** projecting the journal into a
+**disposable SQLite read model**; **one data vocabulary** across the live journal and the
+historical tables (`data/processed/`), giving **train/serve symmetry**; a **train-offline /
+infer-online** split; and **local-first compute with the cloud as a swappable backend behind
+a journal-relay seam** (supersedes the bare W8 sketch). Also states plainly that the HH
+plugin is a **passive subscriber to HH's active session** — it never selects a race.
 
 ---
 
@@ -63,7 +74,9 @@ One button — **Fix it** — restarts the support processes. The race never wai
    Each rung is a complete, working race tool.
 3. **One contract: the race journal.** A single append-only CSV is the only interface
    between producer and all consumers. Feed + human entries + model outputs in one file =
-   the complete flight recording; debuggable in Notepad; replayable.
+   the complete flight recording; debuggable in Notepad; replayable. Being a plain text
+   file, it is also the **language boundary**: C# writes it, Python reads it and appends
+   `derived` rows, and neither side ever links the other.
 4. **Wrap inside, not around.** HH Timing is extended only via its official plugin API.
 5. **Code lives in compiled, tested C# and Python — Excel holds only formulas.** No VBA:
    no macro security prompts, no un-versionable code in binaries, no silent `On Error`
@@ -78,6 +91,11 @@ One button — **Fix it** — restarts the support processes. The race never wai
 9. **Trust is the product.** Calibration scorecards, glass-box numbers (every figure
    traceable to inputs), and plain-English annotations — a non-technical expert must be
    able to see *why* before he'll lean on it.
+10. **One data vocabulary; train/serve symmetry.** Live journal channels and the historical
+    tidy tables in `data/processed/` share one dictionary of names and units, so a model
+    fitted on history consumes live state with no translation — and because each race is
+    recorded as a journal byte-identical to what models serve against, training and serving
+    data are the same shape. No train/serve skew.
 
 ---
 
@@ -114,6 +132,10 @@ pitwall's shell.
    into `Documents\HH Timing\Plugins`, auto-loaded. Open-source example:
    [drive-time plugin](https://github.com/hh-development/hhtiming-drive-time-plugin).
    HH's own DMI plugin streams live data to a web API — in-plugin relay is a supported pattern.
+   The plugin is a **passive subscriber to HH's currently-live session** — it never selects an
+   event. Whatever the operator has live in HH is what streams; the plugin names a journal
+   folder from HH's session metadata and logs all cars. A `.hhreplay` played back in HH
+   re-emits these messages to the plugin, so it is fully testable from a recorded session.
 2. **Live Excel export** ([docs](https://help.hhtiming.com/excel-exports/live-excel-export/)):
    event-driven workbook writes, VBA-macro calling, rich per-lap/pit fields. Vendor caveats:
    no OneDrive targets; non-English Excel locales corrupt times. **Fallback producer only.**
@@ -228,6 +250,69 @@ A few MB per race; consumers re-read fully on open, tail incrementally after. Lo
 | Laptop dies | Everything | Spare laptop + journal mirror; reopen = state restored | Minutes |
 | Everything down | — | — | The old manual workbook |
 
+### 5.3 The three planes (event-sourced log + projections)
+
+The system is **one append-only event log (the journal) with independent consumers**, each
+projecting it into the shape it needs — the pattern of an event-sourced system, or a Kafka
+topic feeding stream processors. "Where does the ML get its data?" has one answer: it is
+**another consumer of the log** (plus the historical store); it never reaches into HH, the
+plugin, or Excel.
+
+| Plane | Language | On critical path? | Reads | Writes |
+|---|---|---|---|---|
+| **Producer** | C# — HH plugin | yes | HH live messages | journal (`source=hh`) |
+| **Race-critical consumer** | C# — Excel-DNA `.xll` | yes | journal (direct tail) | nothing to the workbook (RTD push only); `source=manual` rows for GS fuel; `addin` heartbeats |
+| **Analytics / ML** | Python | no | journal + `data/processed/` | `source=derived` rows back to the journal |
+
+**Dependency direction is strict and one-way:** the analytics plane depends on the journal;
+the journal and the race-critical path never depend on the analytics plane. Kill all of
+Python and the workbook still ticks — the only loss is the Pitwall block (its cells
+`IFERROR` to blank). Because the sole interface is a text file, the journal is also the
+**language boundary**: C# and Python never link, so either side can be rebuilt without
+touching the other.
+
+### 5.4 The data & ML plane
+
+**Two sources.** Models consume (a) **live race state** from the journal and (b)
+**priors / training data** from `data/processed/` (+ the `hh_*` bulk export, W6). They share
+one vocabulary (principle 10), so a model fitted on history reads live state untouched.
+
+**Shipper + disposable projection.** A Python **shipper** is the analytics plane's single
+ingestion point: it tails the journal (FileSystemWatcher + byte offset, the add-in's
+mechanism) and projects it into **`data/pitwall.db` (SQLite)** — a raw-events table,
+latest-value-per-`(car,channel)` views for the live boards, and per-lap / per-stint feature
+tables for the models. The DB is a **cache, not a source of truth**: deletable and fully
+rebuildable by replaying the journal. Models and the dashboard read SQLite; only the shipper
+touches the journal. (Pure inference can tail the journal directly; the DB earns its place
+once the dashboard needs relational/aggregate queries.)
+
+**Train offline, infer online.** Fitting — FCY hazard, per-team pit-stop and energy/fuel
+burn distributions — is batch and latency-irrelevant, run **offline**; output is small,
+versioned **artifacts** (`src/pitwall/artifacts/`). Serving — Monte Carlo on the live field,
+always-on caution repricing — loads those artifacts and conditions on live state, and must
+be **sub-second**. **No model is fitted on race day.**
+
+**Closing the loop.** Model outputs are never special-cased into Excel: whitelisted
+headlines are appended as `source=derived` rows and surfaced by the add-in via
+`PW.Derived(key)`. Predictions ride the one contract and degrade gracefully — if the
+analytics plane is down, those cells blank out like any other live cell.
+
+### 5.5 Compute placement — local-first, cloud as a swappable backend
+
+**Local-first.** The MVP is entirely local: shipper + SQLite + vectorized-NumPy Monte Carlo
+(40-car field, thousands of rollouts in seconds) on the race laptop or a dedicated second
+machine on the pit-wall network. Inference is local for three reasons — **latency** (a
+caution needs an answer in seconds), **reliability** (track connectivity is hostile), and
+**critical-path purity** (nothing race-critical waits on a network).
+
+**Cloud only behind the relay seam.** Add cloud only if local sims hit a wall, or to hold
+league-wide cross-event history/training. Then a **relay** ships journal rows up (HH's DMI
+proves the pattern), the cloud computes, and **results return as `derived` rows** — the same
+mechanism as local outputs. Design the model runner to consume an abstract *journal source*
+(local tail **or** relay stream) and emit to an abstract *derived sink* (local append **or**
+relay-back), so local↔cloud is a deployment flag, not a rewrite. Cloud is never on the
+critical path. (This concretizes the W8 sketch below.)
+
 ---
 
 ## 6. Workstreams — implementation steps, UX, acceptance
@@ -327,11 +412,13 @@ pit-loss stats, fuel windows at predicted pace, rival stop-time distributions, p
 scenarios. *UX: a PDF he can print and trust even if everything else fails.*
 
 **Stage B — Live state (read-only):** shipper (journal → `pitwall.db` SQLite — the
-"real-time database of current/past data", support-path only) + dashboard: running order,
-stint board, gap evolution, **opponent fuel-window board** (below).
+disposable projection of §5.4, support-path only) + dashboard: running order, stint board,
+gap evolution, **opponent fuel-window board** (below).
 
-**Stage C — Models:** detailed in §7. FCY hazard, GS fuel estimator, Monte Carlo engine,
-always-on caution repricing, under/overcut with traffic-aware rejoin, live points swing.
+**Stage C — Models:** concepts in §7; data plane in §5.4. FCY hazard, GS fuel estimator,
+Monte Carlo engine, always-on caution repricing, under/overcut with traffic-aware rejoin,
+live points swing. Fitted offline into versioned artifacts; serving loads artifacts and
+conditions on live state (no race-day fitting).
 
 **Stage D — Closing the loop:** whitelisted headline `derived` rows → workbook Pitwall
 block; post-race **calibration scorecards**; race-pack auto-refresh from each new journal.
@@ -339,7 +426,7 @@ block; post-race **calibration scorecards**; race-pack auto-refresh from each ne
 *Accept (per stage):* strategist uses it unprompted at a race; scorecards show calibrated
 probabilities (Stage D).
 
-### W8 — Cloud seam (deferred; build only if local sims hit a wall)
+### W8 — Cloud seam (deferred; build only if local sims hit a wall — seam in §5.5)
 Small cloud instance for heavier full-field sims; fed by a shipper relay (HH's DMI proves
 the pattern) or by ingesting IMSA's public live feed directly (laptop-independent); results
 return as `derived` rows; cloud Postgres for league-wide history. Local Monte Carlo
@@ -416,10 +503,12 @@ src/
     Pitwall.Addin/           #   W3 — Excel-DNA .xll (RTD reader, manual capture)
     RaceDay/                 #   W4 — tray launcher/watchdog
   race_bridge/             # journal.py, replay.py, hh_ingest.py (Python tooling)
-  pitwall/                 # W7 — fuelmodel.py (golden model), shipper, models, Streamlit UI
+  pitwall/                 # W7 — fuelmodel.py (golden model), shipper, models, artifacts/,
+                           #      Streamlit UI (+ relay client if the cloud seam is built, §5.5)
 data/
   workbooks/               # .xls original kept; .xlsx v3 versioned here
   journals/                # per-session journals (gitignored; archived post-race)
+  pitwall.db               # SQLite projection — disposable, rebuilt from journals (gitignored)
   processed/               # existing tables + hh_* tables (W6)
 docs/
   live-strategy-architecture.md   # this document

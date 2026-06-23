@@ -1,0 +1,7 @@
+<!--
+  Excel-DNA add-in descriptor. Packed into a single .xll on build.
+  The strategist's workbook only ever calls the PW.* functions defined in Functions.cs.
+-->
+<DnaLibrary Name="Pitwall" xmlns="http://schemas.excel-dna.net/2011/12/dnalibrary">
+  <ExternalLibrary Path="Pitwall.Addin.dll" ExplicitExports="false" LoadFromBytes="true" Pack="true" />
+</DnaLibrary>

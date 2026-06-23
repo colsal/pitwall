@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    HH Timing plugin: receives every live timing message and appends it to the
+    race journal (journal.csv). Requirements taken directly from HH's plugin docs
+    and the reference plugin (hh-development/hhtiming-drive-time-plugin):
+
+      * MUST target net9.0-windows
+      * MUST reference HH's DLLs from the install dir, with CopyLocal = false
+      * MUST ship PluginInfo.json next to the built DLL
+      * Build output is copied into  Documents\HH Timing\Plugins\<name>  so HH loads it
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+
+    <!-- Your HH Timing install dir. Override if it differs:
+         dotnet build -p:HHTimingDir="D:\Apps\HH Timing" -->
+    <HHTimingDir Condition="'$(HHTimingDir)' == ''">C:\Program Files\HH Development\HH Timing</HHTimingDir>
+
+    <!-- Folder HH loads plugins from (per HH docs). -->
+    <PluginOutDir>$(USERPROFILE)\Documents\HH Timing\Plugins\JournalBridge</PluginOutDir>
+  </PropertyGroup>
+
+  <!--
+    HH Timing assemblies.  <Private>false</Private>  ==  "Copy Local: false"  (required).
+    Confirm these five filenames exist in your install dir; HH renames little here,
+    but the worker verifies once (see docs/bridge-development-plan.md, task T2).
+  -->
+  <ItemGroup>
+    <Reference Include="HHTiming.Core.Definitions">
+      <HintPath>$(HHTimingDir)\HHTiming.Core.Definitions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HHTiming.Desktop.Definitions">
+      <HintPath>$(HHTimingDir)\HHTiming.Desktop.Definitions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HHDev.ProjectFramework.Definitions">
+      <HintPath>$(HHTimingDir)\HHDev.ProjectFramework.Definitions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HHTiming.DAL">
+      <HintPath>$(HHTimingDir)\HHTiming.DAL.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HHDev.Core.NETStandard">
+      <HintPath>$(HHTimingDir)\HHDev.Core.NETStandard.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- These must sit next to the DLL in the output folder. -->
+  <ItemGroup>
+    <None Update="PluginInfo.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
+    <None Update="channels.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
+  </ItemGroup>
+
+  <!-- After every build, copy output into HH's plugin folder (drop-in install). -->
+  <Target Name="DeployToHH" AfterTargets="Build">
+    <MakeDir Directories="$(PluginOutDir)" />
+    <ItemGroup>
+      <PluginFiles Include="$(TargetDir)**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginFiles)"
+          DestinationFiles="@(PluginFiles->'$(PluginOutDir)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
