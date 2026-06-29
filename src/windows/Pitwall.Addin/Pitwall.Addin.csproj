@@ -16,11 +16,23 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
+    <!--
+      Run on .NET 8 OR ANY newer runtime the machine already has (e.g. .NET 10). Without
+      this, the packed .xll demands exactly .NET 8.x and Excel throws a cryptic ExcelDna
+      host error on machines that have only a newer runtime. "Major" lets hostfxr roll
+      forward across major versions so the add-in just runs.
+    -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Pulls in ExcelDna.Integration and the packing step. Pin the version. -->
     <PackageReference Include="ExcelDna.AddIn" Version="1.8.0" />
+  </ItemGroup>
+
+  <!-- Shared path resolver, linked (not copied) so producer and consumer agree. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\BridgePaths.cs" Link="Shared\BridgePaths.cs" />
   </ItemGroup>
 
 </Project>

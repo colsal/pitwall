@@ -40,5 +40,26 @@ namespace Pitwall.Addin
             return ExcelAsyncUtil.Observe("PW.Age", new object[0],
                 () => new StatusObservable(reader, ageMode: true));
         }
+
+        /// <summary>
+        /// One-cell self-check for support: version, feed status, and the journal path.
+        /// If a cell shows #NAME? the add-in isn't loaded at all (usually the wrong-bitness
+        /// .xll - run Install-Pitwall.ps1); if it returns text, the add-in is healthy and the
+        /// text tells you whether a feed is reaching it. A plain snapshot (press F9 to refresh).
+        /// </summary>
+        [ExcelFunction(Name = "PW.Diag", Description = "Self-check: version, status, journal path")]
+        public static object Diag()
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return "Pitwall add-in loaded, reader not started";
+
+            object ver = typeof(Functions).Assembly.GetName().Version;
+            double age = reader.HeartbeatAgeSeconds;
+            string status = double.IsInfinity(age) ? "no feed yet"
+                : age > JournalReader.OfflineAfterSeconds ? "OFFLINE"
+                : age <= JournalReader.StaleAfterSeconds ? "LIVE" : "STALE";
+            string path = string.IsNullOrEmpty(reader.ActivePath) ? "(no journal found)" : reader.ActivePath;
+            return "Pitwall " + ver + " | " + status + " | journal: " + path;
+        }
     }
 }
