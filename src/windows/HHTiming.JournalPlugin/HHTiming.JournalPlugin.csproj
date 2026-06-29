@@ -54,10 +54,15 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Shared path resolver, linked (not copied) so producer and consumer agree. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\BridgePaths.cs" Link="Shared\BridgePaths.cs" />
+  </ItemGroup>
+
   <!-- These must sit next to the DLL in the output folder. -->
   <ItemGroup>
     <None Update="PluginInfo.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
-    <None Update="channels.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
+    <None Update="channels.jsonc"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
   </ItemGroup>
 
   <!-- After every build, copy output into HH's plugin folder (drop-in install). -->

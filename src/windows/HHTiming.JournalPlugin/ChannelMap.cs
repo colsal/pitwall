@@ -21,9 +21,26 @@ namespace HHTiming.JournalPlugin
     /// Editing the JSON - add/remove/rename/toggle a channel, or fix a property name
     /// HH changed - needs NO recompile. Just restart HH.
     /// </summary>
+    /// <summary>
+    /// The optional "energy" block of channels.json. GTP hybrid energy-in-MJ is NOT on
+    /// the message bus (it lives on HH's live scoreboard model), so it cannot be captured
+    /// by a normal ChannelDef row - EnergyReader pulls it instead. This block configures
+    /// that pull without a recompile.
+    /// </summary>
+    public class EnergyConfig
+    {
+        public bool Enabled { get; set; }                 // OFF until confirmed on a telemetry-ON replay
+        public bool Diagnostic { get; set; } = true;      // write energy-probe.log describing what's readable
+        public double PollSeconds { get; set; } = 1.0;    // how often to sample the scoreboard
+
+        // Scoreboard property name (on HH's live car model) -> journal channel name.
+        public Dictionary<string, string> Channels { get; set; } = new Dictionary<string, string>();
+    }
+
     public class ChannelMap
     {
         public bool Discovery { get; private set; }
+        public EnergyConfig Energy { get; private set; } = new EnergyConfig();
 
         private readonly Dictionary<string, List<ChannelDef>> _byType =
             new Dictionary<string, List<ChannelDef>>(StringComparer.OrdinalIgnoreCase);
@@ -45,6 +62,7 @@ namespace HHTiming.JournalPlugin
             ConfigFile cfg = JsonSerializer.Deserialize<ConfigFile>(File.ReadAllText(path), opts)
                              ?? new ConfigFile();
             map.Discovery = cfg.Discovery;
+            map.Energy = cfg.Energy ?? new EnergyConfig();
 
             foreach (ChannelDef def in cfg.Channels)
             {
@@ -71,6 +89,7 @@ namespace HHTiming.JournalPlugin
         private class ConfigFile
         {
             public bool Discovery { get; set; }
+            public EnergyConfig Energy { get; set; }
             public List<ChannelDef> Channels { get; set; } = new List<ChannelDef>();
         }
     }

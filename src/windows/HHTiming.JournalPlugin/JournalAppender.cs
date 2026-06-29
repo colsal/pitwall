@@ -22,13 +22,25 @@ namespace HHTiming.JournalPlugin
         private readonly string _errorLog;
         private readonly string _discoveryLog;
         private readonly ConcurrentQueue<string> _queue = new ConcurrentQueue<string>();
+
+        // Rows pulled off the queue but not yet confirmed written. They live here -
+        // not in local scope - so a failed flush never loses or reorders them: the
+        // next tick re-attempts the SAME batch before any newer rows.
+        private readonly List<string> _pending = new List<string>();
+
         private readonly Timer _flushTimer;
         private readonly Timer _heartbeatTimer;
         private readonly object _flushLock = new object();
         private readonly HashSet<string> _discovered = new HashSet<string>();
 
+        // Error log de-dup: record each DISTINCT failure once (so a second, different fault
+        // during a long soak is never hidden), but never spam a recurring one. Bounded.
+        private readonly HashSet<string> _loggedSignatures = new HashSet<string>();
+        private readonly object _logLock = new object();
+        private long _suppressedCount;
+        private const int MaxDistinctErrors = 64;
+
         private long _seq;
-        private bool _errorLogged;
 
         public JournalAppender(string sessionFolder)
         {
@@ -46,6 +58,10 @@ namespace HHTiming.JournalPlugin
                 null, 5000, 5000);
         }
 
+        /// <summary>Full path to this session's journal.csv. Housekeeping reads it to know
+        /// which journal is live, so it never compresses or deletes the active one.</summary>
+        public string JournalPath => _path;
+
         public void Enqueue(string source, string car, string channel, string value)
         {
             long seq = Interlocked.Increment(ref _seq);
@@ -55,30 +71,61 @@ namespace HHTiming.JournalPlugin
 
         private void Flush()
         {
-            if (_queue.IsEmpty) return;
             lock (_flushLock)
             {
+                // Move queued rows into _pending (append preserves seq order). _pending
+                // may already hold rows a previous tick failed to write.
+                while (_queue.TryDequeue(out string line)) _pending.Add(line);
+                if (_pending.Count == 0) return;
+
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
                     try
                     {
                         using (var w = new StreamWriter(_path, append: true))
-                            while (_queue.TryDequeue(out string line))
+                            foreach (string line in _pending)
                                 w.WriteLine(line);
+                        _pending.Clear();           // only on a confirmed write
                         return;
                     }
-                    catch (IOException) { Thread.Sleep(50); } // file briefly locked; retry
-                    catch (Exception ex) { LogOnce(ex); return; }
+                    catch (IOException) when (attempt < 2)
+                    {
+                        Thread.Sleep(50);           // file briefly locked; retry same batch
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError(ex);                // keep _pending; next tick retries it
+                        return;
+                    }
                 }
+                // Three IO failures in a row: leave _pending intact for the next tick.
             }
         }
 
-        /// <summary>First error only - we never spam, and never throw onward.</summary>
-        public void LogOnce(Exception ex)
+        /// <summary>
+        /// Record a failure, never throwing onward. Each DISTINCT error (by type + message)
+        /// is written once with the running count of repeats swallowed so far; identical
+        /// repeats are counted but not re-written. This keeps a second, different fault from
+        /// being hidden by a first (the old "log once, then silent forever" bug) while never
+        /// spamming a recurring one. The distinct-signature set is capped so a fault whose
+        /// message embeds varying data can't grow it without bound.
+        /// </summary>
+        public void LogError(Exception ex)
         {
-            if (_errorLogged) return;
-            _errorLogged = true;
-            try { File.AppendAllText(_errorLog, DateTime.UtcNow.ToString("o") + " " + ex + "\r\n"); }
+            try
+            {
+                string sig = ex.GetType().FullName + ": " + (ex.Message ?? "");
+                bool isNew;
+                long suppressed;
+                lock (_logLock)
+                {
+                    isNew = _loggedSignatures.Count < MaxDistinctErrors && _loggedSignatures.Add(sig);
+                    if (!isNew) { _suppressedCount++; return; }   // already on record -> count, don't re-log
+                    suppressed = _suppressedCount;
+                }
+                File.AppendAllText(_errorLog, DateTime.UtcNow.ToString("o")
+                    + " [" + suppressed + " repeats suppressed so far] " + ex + "\r\n");
+            }
             catch { /* nothing safe left to do */ }
         }
 
