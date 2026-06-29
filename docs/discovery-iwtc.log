@@ -1,0 +1,426 @@
+ResetUIUpdateMessage	ItemID	String	All
+ResetUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+ResetUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+ResetUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+SoftwareStatusUIUpdateMessage	SoftwareState	eSoftwareState	Replay
+SoftwareStatusUIUpdateMessage	SoftwareStatus	eSoftwareStatus	PreppingReplay
+SoftwareStatusUIUpdateMessage	CommunicationInterfaceString	String	Preparing to run replay from WeatherTech Championship - Race with IMSA Enhanced RMon Timing
+SoftwareStatusUIUpdateMessage	DatabaseInterfaceStatusString	String	Database HHDatabase is recording
+SoftwareStatusUIUpdateMessage	ItemID	String	All
+SoftwareStatusUIUpdateMessage	SenderID	Guid	cbe8ca12-15dd-4de5-a394-f5fd1d9c6a8d
+SoftwareStatusUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+SoftwareStatusUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+UserDefinedSessionLengthUIUpdateMessage	SessionLengthHours	Double	6
+UserDefinedSessionLengthUIUpdateMessage	SessionExtraTimeSeconds	Double	0
+UserDefinedSessionLengthUIUpdateMessage	SessionLengthLaps	Int32	394
+UserDefinedSessionLengthUIUpdateMessage	ItemID	String	All
+UserDefinedSessionLengthUIUpdateMessage	SenderID	Guid	1279279b-49fa-4ea8-8bc0-2bc9827fd2e5
+UserDefinedSessionLengthUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+UserDefinedSessionLengthUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+ConnectionOptionsUIUpdateMessage	ConnectionOptions	Dictionary`2	System.Collections.Generic.Dictionary`2[System.String,System.String]
+ConnectionOptionsUIUpdateMessage	ItemID	String	
+ConnectionOptionsUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+ConnectionOptionsUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+ConnectionOptionsUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+SessionStatusUIUpdateMessage	SessionID	Guid	a23f9335-8d18-4246-839d-3a272876c894
+SessionStatusUIUpdateMessage	SessionTime	Double	-1
+SessionStatusUIUpdateMessage	TrackStatus	eTrackStatus	Green
+SessionStatusUIUpdateMessage	TimeRemaining	Double	-1
+SessionStatusUIUpdateMessage	GreenTime	Double	0
+SessionStatusUIUpdateMessage	YellowTime	Double	0
+SessionStatusUIUpdateMessage	RedTime	Double	0
+SessionStatusUIUpdateMessage	SecondsSinceLastStatusChange	Double	304.0183874
+SessionStatusUIUpdateMessage	SecondsSinceLastCarOnTrackMessage	Double	304.0025012
+SessionStatusUIUpdateMessage	TimeOfDaySkewSeconds	Double	1.7976931348623157E+308
+SessionStatusUIUpdateMessage	EventBlockEnabled	Boolean	False
+SessionStatusUIUpdateMessage	SessionName	String	
+SessionStatusUIUpdateMessage	UserAppliedSessionName	String	New Session - d6b3fa57-8ec8-4e80-9599-0ecb00e24ce7_MMMMdd_HHmmss
+SessionStatusUIUpdateMessage	TimeOfDay	Double	0
+SessionStatusUIUpdateMessage	LastYellowFlagStartTime	Double	0
+SessionStatusUIUpdateMessage	LastYellowFlagEndTime	Double	0
+SessionStatusUIUpdateMessage	NumberOfLapsRemaining	Int32	-1
+SessionStatusUIUpdateMessage	SessionLength	Double	21600
+SessionStatusUIUpdateMessage	UTCOffset	Double	0
+SessionStatusUIUpdateMessage	SessionType	eSessionType	Race
+SessionStatusUIUpdateMessage	PitEntryLightStatus	ePitLightStatus	Unknown
+SessionStatusUIUpdateMessage	PitExitLightStatus	ePitLightStatus	Unknown
+SessionStatusUIUpdateMessage	SessionTimeOfDayMode	eSessionTimeOfDayMode	DoNotUse
+SessionStatusUIUpdateMessage	SessionStartTime	Double	1782748616.7927644
+SessionStatusUIUpdateMessage	ItemID	String	
+SessionStatusUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+SessionStatusUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+SessionStatusUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+TimingFeedDefinedSessionLengthUIUpdateMessage	SessionLengthHours	Nullable`1	
+TimingFeedDefinedSessionLengthUIUpdateMessage	SessionLengthLaps	Nullable`1	
+TimingFeedDefinedSessionLengthUIUpdateMessage	RaceLengthMode	Nullable`1	
+TimingFeedDefinedSessionLengthUIUpdateMessage	ItemID	String	All
+TimingFeedDefinedSessionLengthUIUpdateMessage	SenderID	Guid	cbe8ca12-15dd-4de5-a394-f5fd1d9c6a8d
+TimingFeedDefinedSessionLengthUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+TimingFeedDefinedSessionLengthUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+CarUIUpdateMessage	CategoryString	String	GTDPRO
+CarUIUpdateMessage	CarColor	Color	Color [A=255, R=175, G=66, B=170]
+CarUIUpdateMessage	TeamName	String	
+CarUIUpdateMessage	CarMake	String	BMW M4 GT3 EVO
+CarUIUpdateMessage	CarMessageType	MessageType	Add
+CarUIUpdateMessage	TyreManufacturer	String	%^&*&^%
+CarUIUpdateMessage	IsCustomCategory	Boolean	False
+CarUIUpdateMessage	CarColourHTML	String	#AF42AA
+CarUIUpdateMessage	LineStyle	eDashStyle	Solid
+CarUIUpdateMessage	MarkerStyle	eMarkerStyle	None
+CarUIUpdateMessage	MarkerSize	Int32	3
+CarUIUpdateMessage	MarkerColour	Color	Color [A=255, R=175, G=66, B=170]
+CarUIUpdateMessage	LineWidth	Int32	2
+CarUIUpdateMessage	ReportName	String	1
+CarUIUpdateMessage	ItemID	String	1
+CarUIUpdateMessage	SenderID	Guid	cbe8ca12-15dd-4de5-a394-f5fd1d9c6a8d
+CarUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+CarUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+DriverUIUpdateMessage	NumberOfLaps	Int32	0
+DriverUIUpdateMessage	DrivingTime	Double	0
+DriverUIUpdateMessage	RestTime	Double	1.7976931348623157E+308
+DriverUIUpdateMessage	CorrectedDrivingTime	Double	0
+DriverUIUpdateMessage	DriverName	String	Neil Verhagen
+DriverUIUpdateMessage	DriverCategorisation	String	
+DriverUIUpdateMessage	DrivingTimeInLast6Hours	Double	0
+DriverUIUpdateMessage	TimeUntilMaxDrivingTimeReached	Nullable`1	
+DriverUIUpdateMessage	TimeUntilMinDrivingTimeReached	Nullable`1	
+DriverUIUpdateMessage	TimeUntilViolate4in6	Nullable`1	
+DriverUIUpdateMessage	TimeToGetBackInCarForFourHourStint	Nullable`1	
+DriverUIUpdateMessage	ElapsedTimeCanFinishRaceWithNoDriverChange	Nullable`1	
+DriverUIUpdateMessage	ItemID	String	1
+DriverUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+DriverUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+DriverUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+CurrentDriverUIUpdateMessage	DriverName	String	Neil Verhagen
+CurrentDriverUIUpdateMessage	IsCoDriver	Boolean	False
+CurrentDriverUIUpdateMessage	ItemID	String	1
+CurrentDriverUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+CurrentDriverUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+CurrentDriverUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+PitstopUIUpdateMessage	MessageType	PitStopMessageType	UpdateOutDriver
+PitstopUIUpdateMessage	StintLapNumberOfPitIn	Int32	-1
+PitstopUIUpdateMessage	PitStopIndex	Int32	0
+PitstopUIUpdateMessage	LapNumber	Int32	-1
+PitstopUIUpdateMessage	StopTime	Double	-1
+PitstopUIUpdateMessage	PitInSessionTime	Double	-1
+PitstopUIUpdateMessage	PitInTimeOfDay	Double	-1
+PitstopUIUpdateMessage	PitOutSessionTime	Double	-1
+PitstopUIUpdateMessage	PitOutTimeOfDay	Double	-1
+PitstopUIUpdateMessage	InDriverName	String	
+PitstopUIUpdateMessage	OutDriverName	String	Neil Verhagen
+PitstopUIUpdateMessage	TrackStatus	eTrackStatus	Green
+PitstopUIUpdateMessage	IsFuelOnly	Boolean	False
+PitstopUIUpdateMessage	TotalTimeInPits	Double	1.7976931348623157E+308
+PitstopUIUpdateMessage	PitOutLapNumber	Int32	-1
+PitstopUIUpdateMessage	ItemID	String	1
+PitstopUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+PitstopUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+PitstopUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+DriverOptionsUIUpdateMessage	DriverID	String	Neil Verhagen
+DriverOptionsUIUpdateMessage	DriverCategorisation	String	
+DriverOptionsUIUpdateMessage	LineType	eDashStyle	-1
+DriverOptionsUIUpdateMessage	LineWidth	Int32	2
+DriverOptionsUIUpdateMessage	DriverColour	Color	Color [Empty]
+DriverOptionsUIUpdateMessage	ReportName	String	%^&*&^%
+DriverOptionsUIUpdateMessage	MaxDrivingTime	Nullable`1	
+DriverOptionsUIUpdateMessage	MinDrivingTime	Nullable`1	
+DriverOptionsUIUpdateMessage	InitialDrivingTime	Nullable`1	
+DriverOptionsUIUpdateMessage	MarkerStyle	eMarkerStyle	None
+DriverOptionsUIUpdateMessage	MarkerSize	Int32	0
+DriverOptionsUIUpdateMessage	MarkerColour	Color	Color [Empty]
+DriverOptionsUIUpdateMessage	IsActiveDriver	Boolean	True
+DriverOptionsUIUpdateMessage	ItemID	String	1
+DriverOptionsUIUpdateMessage	SenderID	Guid	cbe8ca12-15dd-4de5-a394-f5fd1d9c6a8d
+DriverOptionsUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+DriverOptionsUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+CategoryUIUpdateMessage	CategoryColour	Color	Color [A=255, R=255, G=0, B=0]
+CategoryUIUpdateMessage	CategoryColourHTML	String	#FF0000
+CategoryUIUpdateMessage	ItemID	String	GTDPRO
+CategoryUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+CategoryUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+CategoryUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+TrackUIUpdateMessage	NumberOfSectors	Int32	3
+TrackUIUpdateMessage	TrackDefinition	TrackDefinition	HHTiming.Core.Definitions.DataContainers.TrackDefinition
+TrackUIUpdateMessage	ItemID	String	All
+TrackUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+TrackUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+TrackUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+LoopCrossingUIUpdateMessage	StintLapNumber	Int32	1
+LoopCrossingUIUpdateMessage	LoopNumber	String	2
+LoopCrossingUIUpdateMessage	LoopCrossingTime	Double	43423.46
+LoopCrossingUIUpdateMessage	LapNumber	Int32	1
+LoopCrossingUIUpdateMessage	ItemID	String	31
+LoopCrossingUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+LoopCrossingUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+LoopCrossingUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+SafetyCarUIUpdateMessage	SafetyCarID	String	SC1
+SafetyCarUIUpdateMessage	SafetyCarDeployed	Boolean	True
+SafetyCarUIUpdateMessage	CurrentSectorIndex	Int32	1
+SafetyCarUIUpdateMessage	CurrentSectorEntryTime	Double	-1
+SafetyCarUIUpdateMessage	CurrentSectorExpectedTimeToComplete	Double	74.05220734618057
+SafetyCarUIUpdateMessage	RollingLapTimeCompleted	Double	1.7976931348623157E+308
+SafetyCarUIUpdateMessage	AverageLapTime	Double	1.7976931348623157E+308
+SafetyCarUIUpdateMessage	IsLeMans	Boolean	False
+SafetyCarUIUpdateMessage	ItemID	String	SC1
+SafetyCarUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+SafetyCarUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+SafetyCarUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+TrackGapUIUpdateMessage	ListOfGapsBehind	List`1	System.Collections.Generic.List`1[HHTiming.Core.Definitions.DataContainers.GapInformationItem]
+TrackGapUIUpdateMessage	IsSafetyCar	Boolean	False
+TrackGapUIUpdateMessage	IsStartFinish	Boolean	False
+TrackGapUIUpdateMessage	ItemID	String	SC1
+TrackGapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+TrackGapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+TrackGapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+SectorUIUpdateMessage	LapNumber	Int32	1
+SectorUIUpdateMessage	SectorTime	Double	-1
+SectorUIUpdateMessage	CurrentRollingLapTime	Double	1.7976931348623157E+308
+SectorUIUpdateMessage	SectorIndex	Int32	0
+SectorUIUpdateMessage	SectorName	String	S1
+SectorUIUpdateMessage	DriverName	String	Jack Aitken
+SectorUIUpdateMessage	TrackStatus	eTrackStatus	Green
+SectorUIUpdateMessage	SectorExitTime	Double	-1
+SectorUIUpdateMessage	SectorExitTimeOfDay	Double	43474.278
+SectorUIUpdateMessage	SectorMode	eSectorTypes	LastSector
+SectorUIUpdateMessage	ProjectedLapTime	Double	-1.7976931348623157E+308
+SectorUIUpdateMessage	ProjectedLapBestType	eBestType	None
+SectorUIUpdateMessage	ProjectedLapTimeGap	Double	-1.7976931348623157E+308
+SectorUIUpdateMessage	NextSectorName	String	S2
+SectorUIUpdateMessage	BestSectorType	eBestType	None
+SectorUIUpdateMessage	CrossingOrder	Int32	1
+SectorUIUpdateMessage	NextSectorAverageGreen	Double	20
+SectorUIUpdateMessage	NextSectorAverageYellow	Double	74.05220734618057
+SectorUIUpdateMessage	NextSectorIndex	Int32	1
+SectorUIUpdateMessage	SafetyCarCrossingOrder	Int32	-1
+SectorUIUpdateMessage	IsSafetyCarWaveByAllowed	Boolean	False
+SectorUIUpdateMessage	CarsToPitForWaveBy	String	
+SectorUIUpdateMessage	StintNumber	Int32	0
+SectorUIUpdateMessage	StintLapNumber	Int32	1
+SectorUIUpdateMessage	IsInPits	Boolean	False
+SectorUIUpdateMessage	ProjectedLapFinishTime	Double	-1.7976931348623157E+308
+SectorUIUpdateMessage	PowerMode	Int32	0
+SectorUIUpdateMessage	StintID	Guid	637065a8-27d0-44b3-9d06-c5ad6f78e680
+SectorUIUpdateMessage	LapID	Guid	1353ede5-df1d-4366-a4eb-fd67b41fb807
+SectorUIUpdateMessage	ItemID	String	31
+SectorUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+SectorUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+SectorUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+XBestAverageUIUpdateMessage	AverageValue	Double	81.06700000000274
+XBestAverageUIUpdateMessage	NumberOfItemsInCalculation	Int32	1
+XBestAverageUIUpdateMessage	MessageType	MessageTypeEnum	Update
+XBestAverageUIUpdateMessage	ValueType	ValueTypeEnum	Sector
+XBestAverageUIUpdateMessage	SectorIndex	Int32	-1
+XBestAverageUIUpdateMessage	SectorName	String	S2
+XBestAverageUIUpdateMessage	IsCalculationValid	Boolean	True
+XBestAverageUIUpdateMessage	CalculationType	CalculationTypeEnum	XBestPercent
+XBestAverageUIUpdateMessage	DriverID	String	
+XBestAverageUIUpdateMessage	WorstValue	Double	1.7976931348623157E+308
+XBestAverageUIUpdateMessage	CompetitorLevel	eCompetitorLevel	Car
+XBestAverageUIUpdateMessage	ItemID	String	31
+XBestAverageUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+XBestAverageUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+XBestAverageUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+PositionUIUpdateMessage	Position	Int32	1
+PositionUIUpdateMessage	PosType	PositionType	Overall
+PositionUIUpdateMessage	PositionUpdateLocation	PositionUpdateLocationEnum	Sector
+PositionUIUpdateMessage	PositionsGained	Int32	2147483647
+PositionUIUpdateMessage	ItemID	String	18
+PositionUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+PositionUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+PositionUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+IntervalUIUpdateMessage	IntervalType	eIntervalType	ToCarBehind
+IntervalUIUpdateMessage	Interval	Double	187.00700000000506
+IntervalUIUpdateMessage	GapType	PositionType	Overall
+IntervalUIUpdateMessage	StintNumber	Int32	0
+IntervalUIUpdateMessage	LapNumber	Int32	1
+IntervalUIUpdateMessage	StintLapNumber	Int32	1
+IntervalUIUpdateMessage	IsStartFinish	Boolean	False
+IntervalUIUpdateMessage	ItemID	String	14
+IntervalUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+IntervalUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+IntervalUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+GapUIUpdateMessage	Gap	Double	0
+GapUIUpdateMessage	GapType	PositionType	Overall
+GapUIUpdateMessage	LapsBack	Int32	0
+GapUIUpdateMessage	Interval	Double	187.00700000000506
+GapUIUpdateMessage	StintNumber	Int32	0
+GapUIUpdateMessage	LapNumber	Int32	1
+GapUIUpdateMessage	StintLapNumber	Int32	1
+GapUIUpdateMessage	LapID	Guid	1353ede5-df1d-4366-a4eb-fd67b41fb807
+GapUIUpdateMessage	StintID	Guid	637065a8-27d0-44b3-9d06-c5ad6f78e680
+GapUIUpdateMessage	GapUpdateType	eGapUpdateType	Sector
+GapUIUpdateMessage	ItemID	String	31
+GapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+GapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+GapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+CarStatusUIUpdateMessage	CarStatus	eCarStatus	OnTrackRunning
+CarStatusUIUpdateMessage	SessionTime	Double	98.425
+CarStatusUIUpdateMessage	TimeOfDay	Double	43940.9000084
+CarStatusUIUpdateMessage	ItemID	String	31
+CarStatusUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+CarStatusUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+CarStatusUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+InOutLapUIUpdateMessage	InOutLapType	eInOutLapType	OutLap
+InOutLapUIUpdateMessage	PitStopIndex	Int32	0
+InOutLapUIUpdateMessage	LapNumber	Int32	1
+InOutLapUIUpdateMessage	LapTime	Double	98.425
+InOutLapUIUpdateMessage	StintLapNumber	Int32	1
+InOutLapUIUpdateMessage	ItemID	String	31
+InOutLapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+InOutLapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+InOutLapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+StintUIUpdateMessage	StintNumber	Int32	0
+StintUIUpdateMessage	DriverID	String	Jack Aitken
+StintUIUpdateMessage	StartingLap	Int32	1
+StintUIUpdateMessage	TotalNumberOfLaps	Int32	1
+StintUIUpdateMessage	NumberOfGreenLaps	Int32	1
+StintUIUpdateMessage	AverageLaptime	Double	98.425
+StintUIUpdateMessage	SanitizedAverageLaptime	Double	98.425
+StintUIUpdateMessage	LaptimeDegradation	Double	0
+StintUIUpdateMessage	StintMessageType	StintMessageTypeEnum	CurrentStint
+StintUIUpdateMessage	StintTheoreticalBestLapTime	Double	0
+StintUIUpdateMessage	StartTime	Double	0
+StintUIUpdateMessage	EndLap	Int32	-1
+StintUIUpdateMessage	EndTime	Double	1.7976931348623157E+308
+StintUIUpdateMessage	DrivingTime	Double	98.425
+StintUIUpdateMessage	StintTimeInCar	Double	98.425
+StintUIUpdateMessage	BestLapTime	Double	1.7976931348623157E+308
+StintUIUpdateMessage	ItemID	String	31
+StintUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+StintUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+StintUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+LapUIUpdateMessage	LapNumber	Int32	1
+LapUIUpdateMessage	Laptime	Double	98.425
+LapUIUpdateMessage	DriverName	String	Jack Aitken
+LapUIUpdateMessage	TrackStatus	eTrackStatus	Green
+LapUIUpdateMessage	ElapsedTime	Double	98.425
+LapUIUpdateMessage	LapBestType	eBestType	None
+LapUIUpdateMessage	NumberOfCarsPassed	Int32	0
+LapUIUpdateMessage	NumberOfCarsPassedBy	Int32	0
+LapUIUpdateMessage	LineCrossingOrder	Int32	1
+LapUIUpdateMessage	MovingAverageForCalculation	Double	98.425
+LapUIUpdateMessage	Position	Int32	1
+LapUIUpdateMessage	PositionInClass	Int32	1
+LapUIUpdateMessage	DrivingTimeforCurrentDriverAtEndOfLap	Double	98.425
+LapUIUpdateMessage	StintNumber	Int32	0
+LapUIUpdateMessage	StintID	Guid	637065a8-27d0-44b3-9d06-c5ad6f78e680
+LapUIUpdateMessage	StintLapNumber	Int32	1
+LapUIUpdateMessage	LapID	Guid	1353ede5-df1d-4366-a4eb-fd67b41fb807
+LapUIUpdateMessage	IsInLap	Boolean	False
+LapUIUpdateMessage	IsOutLap	Boolean	False
+LapUIUpdateMessage	EnabledForCalculations	Boolean	False
+LapUIUpdateMessage	PowerMode	Int32	300
+LapUIUpdateMessage	IsJokerLap	Boolean	False
+LapUIUpdateMessage	IsTrackLimits	Boolean	False
+LapUIUpdateMessage	TimeOfDay	Double	1782648740.9
+LapUIUpdateMessage	IsTimeOfDayLocal	Boolean	True
+LapUIUpdateMessage	ItemID	String	31
+LapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+LapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+LapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+WECQualifyingResultUIUpdateMessage	LapTime	Double	105.001
+WECQualifyingResultUIUpdateMessage	IsResultValid	Boolean	False
+WECQualifyingResultUIUpdateMessage	ProjectedLapTimeImprovement	Double	0
+WECQualifyingResultUIUpdateMessage	TimeRequiredForPoleOverall	Double	1.7976931348623157E+308
+WECQualifyingResultUIUpdateMessage	TimeRequiredForPoleClass	Double	1.7976931348623157E+308
+WECQualifyingResultUIUpdateMessage	ListOfDriverWECQualiResults	List`1	System.Collections.Generic.List`1[HHTiming.Core.Definitions.UIUpdate.Implementations.Messages.DriverWECQualiResults]
+WECQualifyingResultUIUpdateMessage	ItemID	String	99
+WECQualifyingResultUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+WECQualifyingResultUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+WECQualifyingResultUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+BestRollingLapUIUpdateMessage	BestRollingLapTime	Double	97.16300000000047
+BestRollingLapUIUpdateMessage	BestLevel	eBestType	Overall
+BestRollingLapUIUpdateMessage	DriverID	String	Jack Aitken
+BestRollingLapUIUpdateMessage	ListOfSectorTimes	Dictionary`2	System.Collections.Generic.Dictionary`2[System.String,System.Double]
+BestRollingLapUIUpdateMessage	ItemID	String	31
+BestRollingLapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+BestRollingLapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+BestRollingLapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+BestSectorUIUpdateMessage	NewTheoreticalBestLap	Double[]	System.Double[]
+BestSectorUIUpdateMessage	SectorName	String	S1
+BestSectorUIUpdateMessage	SectorIndex	Int32	0
+BestSectorUIUpdateMessage	CarID	String	31
+BestSectorUIUpdateMessage	CategoryID	String	GTP
+BestSectorUIUpdateMessage	SectorTime	Double	21.807999999997264
+BestSectorUIUpdateMessage	BestType	eBestType	Overall
+BestSectorUIUpdateMessage	BestDriver	String	Jack Aitken
+BestSectorUIUpdateMessage	BestLapIn	Int32	2
+BestSectorUIUpdateMessage	SectorType	eSectorTypes	BestSector
+BestSectorUIUpdateMessage	StintID	Guid	637065a8-27d0-44b3-9d06-c5ad6f78e680
+BestSectorUIUpdateMessage	ItemID	String	All
+BestSectorUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+BestSectorUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+BestSectorUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+BestLapUIUpdateMessage	CarID	String	31
+BestLapUIUpdateMessage	CategoryID	String	GTP
+BestLapUIUpdateMessage	LapTime	Double	95.511
+BestLapUIUpdateMessage	BestType	eBestType	Overall
+BestLapUIUpdateMessage	BestDriver	String	Jack Aitken
+BestLapUIUpdateMessage	BestLapIn	Int32	2
+BestLapUIUpdateMessage	TimeElapsed	Double	193.936
+BestLapUIUpdateMessage	BestLapID	Guid	6338e848-af12-427d-a24a-69b44a2079b1
+BestLapUIUpdateMessage	StintID	Guid	637065a8-27d0-44b3-9d06-c5ad6f78e680
+BestLapUIUpdateMessage	BestLapBestSectorsInformation	BestLapBestSectorsInformation	HHTiming.Core.Definitions.UIUpdate.Implementations.Messages.BestLapBestSectorsInformation
+BestLapUIUpdateMessage	ItemID	String	All
+BestLapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+BestLapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+BestLapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+EstimatedTimeRemainingUIUpdateMessage	AvgLapTime	Double	102.143
+EstimatedTimeRemainingUIUpdateMessage	NumberOfGreenLaps	Int32	-2147483648
+EstimatedTimeRemainingUIUpdateMessage	NumberOfYellowLaps	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	AveragePitStopTime	Double	0
+EstimatedTimeRemainingUIUpdateMessage	EstimatedNumberOfPitStopsRemaining	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	EstimatedNumberOfLapsInCurrentStint	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	EstimatedNumberOfLapsInFinalStint	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	EstimatedRaceFinishTime	Double	1.7976931348623157E+308
+EstimatedTimeRemainingUIUpdateMessage	EstimatedLapTimeRequiredToDoOneLessLap	Double	1.7976931348623157E+308
+EstimatedTimeRemainingUIUpdateMessage	EstimatedFinishingPosition	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	EstimatedNumberOfTotalLaps	Int32	-2147483648
+EstimatedTimeRemainingUIUpdateMessage	EstimatedGapToLeader	Double	1.7976931348623157E+308
+EstimatedTimeRemainingUIUpdateMessage	EstimatedNumberOfLapsInMaxStint	Int32	2147483647
+EstimatedTimeRemainingUIUpdateMessage	EstimatedLapTimeInMaxStint	Double	102.143
+EstimatedTimeRemainingUIUpdateMessage	CurrentEstimatedRace	EstimatedRace	
+EstimatedTimeRemainingUIUpdateMessage	AlternateEstimatedRace	EstimatedRace	
+EstimatedTimeRemainingUIUpdateMessage	UserRequestedFinishMode	eRaceFinishMode	WhenLeaderFinishes
+EstimatedTimeRemainingUIUpdateMessage	UserRequestedRaceLengthMode	eRaceLengthMode	Time
+EstimatedTimeRemainingUIUpdateMessage	AddOneLapInTheFinalStint	Nullable`1	False
+EstimatedTimeRemainingUIUpdateMessage	StintLengthLimit	eStintLengthLimit	NumberOfLaps
+EstimatedTimeRemainingUIUpdateMessage	ItemID	String	99
+EstimatedTimeRemainingUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+EstimatedTimeRemainingUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+EstimatedTimeRemainingUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+ELMSGTCStintUIUpdateMessage	NumberOfPitstops	Int32	2147483647
+ELMSGTCStintUIUpdateMessage	NumberOfLapsLeftInCurrentStint	Int32	2147483647
+ELMSGTCStintUIUpdateMessage	DecimalNumberOfLapsLeftInCurrentStint	Double	0
+ELMSGTCStintUIUpdateMessage	NumberOfLapsInFinalStint	Int32	2147483647
+ELMSGTCStintUIUpdateMessage	AdditionalInfo	String	
+ELMSGTCStintUIUpdateMessage	ItemID	String	99
+ELMSGTCStintUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+ELMSGTCStintUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+ELMSGTCStintUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+FullFieldEstimatedTimeRemainingUIUpdateMessage	CarEstimatedTimingRemainingMessages	List`1	System.Collections.Generic.List`1[HHTiming.Core.Definitions.UIUpdate.Implementations.Messages.EstimatedTimeRemainingUIUpdateMessage]
+FullFieldEstimatedTimeRemainingUIUpdateMessage	ItemID	String	All
+FullFieldEstimatedTimeRemainingUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+FullFieldEstimatedTimeRemainingUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+FullFieldEstimatedTimeRemainingUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+SecondBestLapUIUpdateMessage	CarID	String	31
+SecondBestLapUIUpdateMessage	CategoryID	String	GTP
+SecondBestLapUIUpdateMessage	LapTime	Double	95.792
+SecondBestLapUIUpdateMessage	ItemID	String	All
+SecondBestLapUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+SecondBestLapUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+SecondBestLapUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]
+YellowFlagSegmentUIUpdateMessage	ID	Guid	fa6eae47-2d25-4605-84d5-d0555658e71f
+YellowFlagSegmentUIUpdateMessage	TrackStatus	eTrackStatus	Yellow
+YellowFlagSegmentUIUpdateMessage	StartTime	Double	810
+YellowFlagSegmentUIUpdateMessage	EndTime	Double	811
+YellowFlagSegmentUIUpdateMessage	StartTimeOfDay	Double	44652.475
+YellowFlagSegmentUIUpdateMessage	EndTimeOfDay	Double	44653.475
+YellowFlagSegmentUIUpdateMessage	Location	String	%^&*&^%
+YellowFlagSegmentUIUpdateMessage	StartLapNumber	Int32	9
+YellowFlagSegmentUIUpdateMessage	EndLapNumber	Int32	9
+YellowFlagSegmentUIUpdateMessage	IsLastMessage	Boolean	False
+YellowFlagSegmentUIUpdateMessage	ItemID	String	All
+YellowFlagSegmentUIUpdateMessage	SenderID	Guid	00000000-0000-0000-0000-000000000000
+YellowFlagSegmentUIUpdateMessage	TargetControlID	Guid	00000000-0000-0000-0000-000000000000
+YellowFlagSegmentUIUpdateMessage	BlackListedIDs	Guid[]	System.Guid[]

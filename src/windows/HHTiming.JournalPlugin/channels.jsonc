@@ -1,0 +1,61 @@
+{
+  // ---------------------------------------------------------------------------
+  // What the plugin captures. Edit this file to add/remove/rename/toggle a
+  // channel. No recompile - just restart HH Timing.
+  //
+  //   type     = HH message class name   (e.g. "LapUIUpdateMessage")
+  //   property = property on that class  (e.g. "LapNumber")
+  //   channel  = name we write to journal.csv (your choice; keep it stable)
+  //   enabled  = false to switch a row off without deleting it
+  //
+  // This is a .jsonc file (JSON with comments) so editors stop flagging the
+  // comments; the plugin's loader strips them either way.
+  //
+  // DISCOVERY: set "discovery": true, run an IMSA replay, then read discovery.log
+  // in the journal folder. It lists every message type + property HH actually
+  // sends (with a sample value) - use it to find new/renamed fields, paste the
+  // real names here, then set discovery back to false. This is how you adapt
+  // when HH renames a property between versions.
+  // ---------------------------------------------------------------------------
+  "discovery": false,
+
+  "channels": [
+    // ---- PHASE 1: get the pipe working -----------------------------------
+    // Property names CONFIRMED against discovery-iwtc.log (real IMSA replay,
+    // 2026-06-29). Three of the original guesses were wrong - corrected here:
+    //   - last_lap_s:     "LapTime" -> "Laptime" (HH spells it lowercase-t)
+    //   - time_remaining: lives on SessionStatusUIUpdateMessage, NOT
+    //                     EstimatedTimeRemainingUIUpdateMessage (which is
+    //                     pit/lap estimates and has no TimeRemaining field)
+    //   - flag:           "FlagState" -> "TrackStatus" (enum: Green/Yellow/Red)
+    { "type": "LapUIUpdateMessage",           "property": "LapNumber",     "channel": "lap",            "enabled": true },
+    { "type": "LapUIUpdateMessage",           "property": "Laptime",       "channel": "last_lap_s",     "enabled": true },
+    { "type": "SessionStatusUIUpdateMessage", "property": "TimeRemaining",  "channel": "time_remaining", "enabled": true },
+    { "type": "SessionStatusUIUpdateMessage", "property": "SessionTime",    "channel": "session_time",   "enabled": true },
+    { "type": "SessionStatusUIUpdateMessage", "property": "TrackStatus",    "channel": "flag",           "enabled": true },
+
+    // ---- PHASE 2: GTP hybrid -------------------------------------------------
+    // PowerMode (the hybrid deploy/regen mode) IS broadcast today via
+    // KilowattUIUpdateMessage - capture it now, no telemetry needed. Confirmed in
+    // discovery-iwtc.log (also appears on Lap/Sector messages).
+    { "type": "KilowattUIUpdateMessage", "property": "PowerMode", "channel": "power_mode", "enabled": true }
+  ],
+
+  // ---- ENERGY (experimental pull) --------------------------------------------
+  // GTP energy-in-MJ is NOT on the message bus (SDK audit 2026-06-29): it lives on
+  // HH's live scoreboard model, fed by HH's IMSA telemetry reader. EnergyReader pulls
+  // it by reflection. OFF until proven on a telemetry-ON replay; with diagnostic=true
+  // it writes energy-probe.log (next to journal.csv) describing exactly what it can
+  // read per car - read that, then map the right property -> channel below and flip
+  // enabled to true. "channels" maps a scoreboard property name to a journal channel.
+  "energy": {
+    "enabled": false,
+    "diagnostic": true,
+    "pollSeconds": 1.0,
+    "channels": {
+      "EnergyRemaining": "energy_remaining_mj",
+      "EnergyRemainingEndOfLap": "energy_remaining_eol_mj",
+      "EnergyConsumedLastLap": "energy_consumed_last_lap_mj"
+    }
+  }
+}
