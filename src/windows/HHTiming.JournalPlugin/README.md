@@ -9,19 +9,26 @@ live message and appends it to `journal.csv`.
 | `PluginInfo.json` | HH's load manifest (`EntryDll`, `TargetVersionNumber`). |
 | `JournalPluginEntry.cs` | `IHHTimingPlugin` entry point. Hands HH one background control; everything else is empty. |
 | `JournalWriter.cs` | `IUIUpdateControl`. Receives messages, maps them via `channels.json`, queues rows. |
-| `ChannelMap.cs` | Loads `channels.json`; reads message properties by name (reflection). |
+| `ChannelMap.cs` | Loads `channels.jsonc`; reads message properties by name (reflection). |
 | `JournalAppender.cs` | Owns `journal.csv`: buffered 1 s flush, heartbeat, error log, discovery log. |
-| `channels.json` | **The thing you edit.** What to capture. No recompile to change. |
+| `channels.jsonc` | **The thing you edit.** What to capture. No recompile to change. |
+| `../Shared/BridgePaths.cs` | Linked from both halves. Single source of truth for the `Documents\Pitwall\` paths. |
 
 ## Build & install
 ```
 dotnet build -c Release -p:HHTimingDir="C:\Program Files\HH Development\HH Timing"
 ```
-The build copies output into `Documents\HH Timing\Plugins\JournalBridge`. Launch HH; the
-plugin loads automatically. Journals are written to `Documents\HH Timing\Journals\<timestamp>\`.
+The build copies the plugin into `Documents\HH Timing\Plugins\JournalBridge` (HH scans
+that folder - the location is dictated by HH, not us). Launch HH; the plugin loads
+automatically. Journals are written under the Pitwall home:
+`Documents\Pitwall\Journals\<timestamp>\`.
+
+> **Close HH before rebuilding.** While HH is running it locks the loaded plugin DLL, so
+> the post-build copy fails (`MSB3021 ... locked by "HH Timing"`). That's a deploy
+> conflict, not a compile error.
 
 ## When HH changes something
-Set `"discovery": true` in `channels.json`, run a replay, read `discovery.log`, paste the
-real type/property names back into `channels.json`, set discovery `false`. No code change.
+Set `"discovery": true` in `channels.jsonc`, run a replay, read `discovery.log`, paste the
+real type/property names back into `channels.jsonc`, set discovery `false`. No code change.
 
 See `docs/bridge-development-plan.md` for the full task list and acceptance criteria.

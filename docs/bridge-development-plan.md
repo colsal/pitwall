@@ -1,9 +1,10 @@
 # Bridge Development Plan — HH Timing ⇄ Excel
 
-**Status:** Scaffolded. The `src/windows/` solution compiles in shape and is ready to be
-finished against a real HH Timing install + Excel. This document is the worker's contract:
-each task below can be picked up and completed independently, with explicit acceptance
-criteria.
+**Status:** Built and verified off-rig. Both projects compile against the real HH SDK and
+ExcelDna; the journal appender (zero-loss under lock) and the add-in reader (offline-blanking,
+session re-read) pass runtime tests. What remains is rig work — confirming HH property names
+and lifecycle, then loading the `.xll` in Excel. This document is the worker's contract: each
+task below can be picked up independently, with explicit acceptance criteria.
 
 Companion docs: [`live-strategy-architecture.md`](live-strategy-architecture.md) (the system
 spine) and [`analytics-engine.md`](analytics-engine.md) (the later analytics plane). This
@@ -16,7 +17,7 @@ plan covers **only the race-critical bridge** — producer plugin, journal, cons
 ```
 HH Timing ──▶ [Plugin: 1 headless control] ──writes──▶ journal.csv ──reads──▶ [Add-in: RTD] ──▶ Excel cells
               maps messages -> channels                6 fixed columns,        =PW.Live(car,channel)
-              via channels.json (no recompile)         append-only, plain CSV   degrades to blank
+              via channels.jsonc (no recompile)         append-only, plain CSV   degrades to blank
 ```
 
 Two halves, joined only by a plain-text file. They never reference each other. You can build
@@ -28,7 +29,7 @@ and test each one alone.
 
 1. **The journal schema is frozen forever:** `seq, ts_utc, source, car, channel, value`.
    Growth happens by adding *rows with new channel names*, never by changing columns.
-2. **What gets captured is config, not code** (`channels.json`). The common change — a new
+2. **What gets captured is config, not code** (`channels.jsonc`). The common change — a new
    channel, a toggle, a property HH renamed — is a text edit + restart. No recompile.
 3. **The plugin never throws into HH and never blocks it** (try/catch + background flush).
 4. **The add-in never writes to the workbook.** Live cells are pure reads; `IFERROR` blanks
@@ -54,14 +55,17 @@ and test each one alone.
 ```
 src/windows/
   Pitwall.sln
+  Shared/
+    BridgePaths.cs                  *** single source of truth for Documents\Pitwall\ paths ***
+                                    linked into BOTH projects so they can't disagree
   HHTiming.JournalPlugin/        # PRODUCER — net9.0-windows
     HHTiming.JournalPlugin.csproj   HH DLL refs (CopyLocal=false) + post-build deploy
     PluginInfo.json                 HH load manifest (EntryDll, TargetVersionNumber)
     JournalPluginEntry.cs           IHHTimingPlugin — returns one background control
     JournalWriter.cs                IUIUpdateControl — receives messages, maps, queues
-    ChannelMap.cs                   loads channels.json; reads properties by name
+    ChannelMap.cs                   loads channels.jsonc; reads properties by name
     JournalAppender.cs              owns journal.csv: 1s flush, heartbeat, logs, discovery
-    channels.json                   *** the editable capture map ***
+    channels.jsonc                  *** the editable capture map ***
   Pitwall.Addin/                 # CONSUMER — net8.0-windows (Excel-DNA)
     Pitwall.Addin.csproj            ExcelDna.AddIn package; x64
     Pitwall.Addin.dna               Excel-DNA descriptor (packed to .xll)
@@ -71,6 +75,18 @@ src/windows/
     Observables.cs                  IExcelObservable glue
 ```
 
+**Pitwall home (the standalone app's only footprint on the machine):**
+```
+Documents\Pitwall\
+  config.json                       optional; { "journalRoot": "D:\\..." } to relocate journals
+  Journals\
+    current.txt                     pointer to the active journal.csv
+    <yyyy-MM-dd_HHmmss>\journal.csv  one folder per HH launch
+  plugin-init-error.log             only if the plugin failed to start
+```
+The plugin DLL itself still installs to `Documents\HH Timing\Plugins\JournalBridge` — that
+location is dictated by HH (it scans there), and is the one path *not* under the Pitwall home.
+
 Status legend in the tasks below: **[scaffolded]** = file exists, logic written, needs to be
 compiled/verified against the real SDKs; **[confirm]** = depends on a fact only the rig knows;
 **[todo]** = not yet written.
@@ -79,7 +95,7 @@ compiled/verified against the real SDKs; **[confirm]** = depends on a fact only 
 
 ## 4. The journal contract (frozen)
 
-`Documents\HH Timing\Journals\<yyyy-MM-dd_HHmmss>\journal.csv`
+`Documents\Pitwall\Journals\<yyyy-MM-dd_HHmmss>\journal.csv`
 
 | Column | Meaning |
 |---|---|
@@ -87,11 +103,12 @@ compiled/verified against the real SDKs; **[confirm]** = depends on a fact only 
 | `ts_utc` | ISO-8601 UTC, e.g. `2026-06-23T18:30:01.1234567Z`. |
 | `source` | `hh` \| `manual` \| `derived` \| `addin` \| `replay`. |
 | `car` | Car number string (`"96"`), or `"*"` for session-wide (clock/flag). |
-| `channel` | Channel name from `channels.json` (e.g. `lap`, `time_remaining`). |
+| `channel` | Channel name from `channels.jsonc` (e.g. `lap`, `time_remaining`). |
 | `value` | Raw value, comma/newline-stripped. |
 
 Special rows: `channel=plugin_heartbeat` (every 5 s) drives the add-in's LIVE/STALE/OFFLINE
-status. A pointer file `Journals\current.txt` names the active `journal.csv`.
+status. A pointer file `Journals\current.txt` names the active `journal.csv`. Both halves
+resolve all of these paths from the single linked `Shared/BridgePaths.cs`.
 
 ---
 
@@ -115,11 +132,11 @@ status. A pointer file `Journals\current.txt` names the active `journal.csv`.
   `Documents\HH Timing\Plugins\JournalBridge`, and HH lists the plugin on launch with no error.
 
 ### T3 — Confirm message/property names with discovery mode **[confirm]**
-- **Files:** `channels.json`.
+- **Files:** `channels.jsonc`.
 - **Steps:** set `"discovery": true`; launch HH; play the IMSA `.hhreplay`; stop; open
   `discovery.log` in the journal folder. Find the real class + property names for: lap number,
   lap time, time remaining, session time, flag state. Correct the Phase-1 rows in
-  `channels.json`; set `"discovery": false`.
+  `channels.jsonc`; set `"discovery": false`.
 - **Done when:** the Phase-1 `property` values match what `discovery.log` shows.
 
 ### T4 — Verify the journal **[scaffolded]**
@@ -127,6 +144,23 @@ status. A pointer file `Journals\current.txt` names the active `journal.csv`.
 - **Done when:** rows appear for `lap`, `last_lap_s`, `time_remaining`, `session_time`, `flag`;
   `seq` increases with no gaps; `plugin_heartbeat` rows appear ~every 5 s; values match HH's
   on-screen numbers; `plugin-errors.log` is empty.
+- **While here, settle the session-lifecycle question (T4b below).**
+
+### T4b — Session lifecycle: does a new race need a fresh journal? **[confirm]**
+- **Why:** the plugin is constructed once when HH *loads* it, so today every session played
+  in one HH instance appends to the same `journal.csv`. Within a session that's correct; across
+  sessions, cars from the previous race keep stale values until they go OFFLINE.
+- **Steps:** in discovery mode, note whether HH *reconstructs* the plugin between sessions
+  (look for a second journal folder appearing) and which `SessionStatusUIUpdateMessage`
+  property is the session id.
+- **Then one of:**
+  - If HH already reconstructs per session → nothing to do; you get a fresh folder for free.
+  - If not → at the **SESSION-ROLL SEAM** marked in `JournalWriter.PaintControl`, detect a
+    change of that session-id property and start a new journal folder
+    (`BridgePaths.NewSessionFolder()`) + rewrite `current.txt`. (Deliberately not built yet —
+    building it blind would be guesswork.)
+- **Done when:** starting a second session in the same HH instance produces a clean journal
+  with no stale carryover, and the add-in follows it via `current.txt`.
 
 ### T5 — Build & load the add-in **[scaffolded]**
 - **Files:** `Pitwall.Addin/*`.
@@ -141,12 +175,33 @@ status. A pointer file `Journals\current.txt` names the active `journal.csv`.
   then `OFFLINE` and `IFERROR` blanks the live cells; restarting HH (new journal folder)
   repopulates automatically via `current.txt`.
 
-### T7 — Phase 2: GT energy **[confirm]**
-- **Files:** `channels.json`.
-- **Steps:** replay a telemetry-on session with `"discovery": true`; find the energy message
-  type + properties in `discovery.log`; fill the `TODO_EnergyMessage` rows; enable energy for
-  car `96` first, verify, then (no code change — the plugin already logs all cars) confirm
-  opponent energy rows appear for the field.
+### T7 — Phase 2: GT energy **[confirm — re-scoped 2026-06-29]**
+- **Key finding (metadata audit of the HH SDK):** GTP hybrid energy is **NOT broadcast as an
+  `IUIUpdateMessage`**, so it can never arrive at `ReceiveUIUpdateMessage` and **no
+  `channels.jsonc` edit alone can capture it** (the original `TODO_EnergyMessage` premise was
+  wrong — there is no energy UI message). What exists:
+  - `KilowattUIUpdateMessage` *is* broadcast but carries only `PowerMode` (int) + `SessionTime` — no MJ.
+  - The real energy values (`EnergyRemaining`, `EnergyConsumedLastLap`, `EnergyRemainingEndOfLap`,
+    `EnergyRefillTime`, `MaxEnergy`) live on **`HHTiming.Desktop.UIScoreboardDataContainer` /
+    `CarScoreboardDataContainer`** (HH's own scoreboard model, per car via `CarScoreboardList`),
+    fed from `HHTiming.Core.CS.…GtpTelemetryMessage.EnergyRemaining`. None implement `IUIUpdateMessage`.
+- **Infrastructure BUILT (2026-06-29):** `EnergyReader.cs` pulls energy off HH's live
+  `DataScoreboard` by in-process reflection over static roots (no supported plugin API exists,
+  and there's no static singleton — confirmed by SDK audit). It is config-gated (`"energy"` block
+  in `channels.jsonc`), **OFF by default**, runs its one expensive scan on a background thread,
+  and in `diagnostic` mode writes `energy-probe.log` next to `journal.csv` describing exactly
+  what it can read per car (so we learn how to extract MJ from `TimeDataType` rather than guess).
+  `PowerMode` (hybrid deploy mode) is *already* captured today via `KilowattUIUpdateMessage`.
+- **Telemetry is currently OFF on the dev box** — `AppData\Local\HH Timing\Parameters.xml` has
+  `<ReadFuelRemainingFromTelemetry>False</ReadFuelRemainingFromTelemetry>`. Energy only flows when
+  HH's telemetry reading is enabled AND the feed/replay actually carries the IMSA hybrid channel.
+- **Rig steps to finish energy:**
+  1. Enable telemetry reading in HH (options / the `ReadFuelRemainingFromTelemetry`-style setting;
+     also the scoreboard's *Show Deploy and Regen Values* appearance toggle so HH itself shows it).
+     The replay must have been recorded with telemetry present.
+  2. Set `energy.enabled=true` (diagnostic already true), replay, read `energy-probe.log`. It tells
+     us the live object, the real per-car property names, and how the value is wrapped.
+  3. Adjust the `energy.channels` map (property→channel) per the log; confirm `PW.Live` tracks HH.
 - **Done when:** `PW.Live("96","energy_remaining_mj")` tracks HH; opponent cars populate too.
 
 ### T8 — Reliability soak (acceptance gate) **[scaffolded]**
@@ -164,9 +219,9 @@ status. A pointer file `Journals\current.txt` names the active `journal.csv`.
 
 ---
 
-## 6. channels.json & the discovery workflow
+## 6. channels.jsonc & the discovery workflow
 
-`channels.json` is the only file you touch for routine changes.
+`channels.jsonc` is the only file you touch for routine changes.
 
 ```jsonc
 { "type": "LapUIUpdateMessage", "property": "LapNumber", "channel": "lap", "enabled": true }
@@ -210,7 +265,7 @@ dotnet build Pitwall.Addin -c Release
 | 4 (later) | GS manual fuel | The one Excel→journal write path (T9) |
 | 5 (later) | analytics plane reads the journal | Unchanged contract; separate workstream |
 
-Only Phase 1 is "build the thing." After that, growth is editing `channels.json`.
+Only Phase 1 is "build the thing." After that, growth is editing `channels.jsonc`.
 
 ---
 
@@ -225,10 +280,43 @@ Only Phase 1 is "build the thing." After that, growth is editing `channels.json`
 
 ---
 
-## 10. Open items (resolved at the rig, not blocking)
+## 10. Open items
 
-1. Exact HH **property names** for the Phase-1 channels → T3 (discovery mode).
-2. Exact HH **energy message type/properties** → T7 (discovery mode).
-3. Any **extra interface members** HH added since the reference plugin → T2 (no-op them).
-4. Plugin **API availability** in the team's license tier → assumed fine; confirm at first load.
-5. The packed **`.xll` filename** produced by your `ExcelDna.AddIn` version → T5.
+**Resolved (no longer blocking):**
+- ~~Extra interface members HH added → T2.~~ **Done:** built against the real SDK; the three
+  missing `IUIUpdateControl` members (`GetDatabaseRequests`, `RunsInUIThread`, `RequiresPaint`)
+  are implemented and `IHHTimingContext` lives in `HHTiming.DAL`.
+- ~~Packed `.xll` filename → T5.~~ **Done:** `Pitwall.Addin-packed.xll` /
+  `Pitwall.Addin64-packed.xll` under `bin\Release\net8.0-windows\publish\`.
+
+**Resolved at the rig (2026-06-29 discovery run — see `docs/discovery-{impc,iwtc}.log`):**
+- ~~Exact HH **property names** for the Phase-1 channels → T3.~~ **Done.** Confirmed/corrected
+  in `channels.jsonc`: `last_lap_s` is `LapUIUpdateMessage.Laptime` (not `LapTime`);
+  `time_remaining`/`session_time`/`flag` all live on `SessionStatusUIUpdateMessage`
+  (`TimeRemaining`, `SessionTime`, `TrackStatus` — there is no `FlagState`, and
+  `EstimatedTimeRemainingUIUpdateMessage` has no `TimeRemaining`); `lap` is `LapNumber`.
+- ~~Whether HH **reconstructs the plugin per session** → T4b.~~ **Done: it does NOT.** One
+  plugin instance is reused across sessions in an HH run. Session roll is now implemented on
+  the `ResetUIUpdateMessage(ItemID="All")` signal (fires on new-session load, no HH restart) —
+  see `JournalWriter.RollSession`. The `SessionID` Guid was all-zeros in the captured message,
+  so it is NOT used as the trigger (documented fallback only).
+
+**Still resolved only at the rig:**
+1. Exact HH **energy message type/properties** → T7 (needs a telemetry-ON replay; nothing
+   energy-related appeared in the two discovery logs).
+2. Whether `RequiresPaint = true` behaves with a headless control (it's how the session
+   clock/flag arrive) → confirm `session_time`/`flag` rows appear; flip to `false` to test → T4.
+3. Plugin **API availability** in the team's license tier → assumed fine; confirm at first load.
+4. `PluginInfo.json` → **`TargetVersionNumber`** must match the installed HH plugin-framework
+   version (currently `"0.9"`) → T2.
+
+## 11. Configuration & portability
+
+- **Paths are centralised** in `Shared/BridgePaths.cs` (linked into both projects). Change a
+  path once, both halves agree.
+- **`Documents\Pitwall\config.json`** is optional. Today it understands one key,
+  `journalRoot`, to relocate journals (e.g. to a fast/clean drive). Absent = sensible
+  defaults. Any read/parse failure falls back to defaults — config can never break the bridge.
+  It's read **once per process** (like `channels.jsonc`: edit, then restart).
+- **Build note:** close HH before rebuilding the plugin — a running HH locks the loaded DLL
+  and the post-build copy fails (`MSB3021`, *locked by "HH Timing"*). Not a compile error.
