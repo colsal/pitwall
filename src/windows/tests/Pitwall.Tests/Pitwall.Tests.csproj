@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests for the bridge's PURE logic. We deliberately do NOT reference the plugin
+    or add-in assemblies (they drag in the HH SDK / Excel-DNA). Instead we LINK the
+    individual source files that have no such dependency and compile them into this test
+    assembly. That keeps the tests fast, offline, and runnable on any machine - and,
+    because the files compile here as internals, we can test internal helpers directly.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <!-- Pure source under test, linked from the two projects + Shared. -->
+  <ItemGroup>
+    <Compile Include="..\..\Shared\BridgePaths.cs"                    Link="src\BridgePaths.cs" />
+    <Compile Include="..\..\HHTiming.JournalPlugin\ChannelMap.cs"     Link="src\ChannelMap.cs" />
+    <Compile Include="..\..\HHTiming.JournalPlugin\JournalHousekeeping.cs" Link="src\JournalHousekeeping.cs" />
+    <Compile Include="..\..\HHTiming.JournalPlugin\EnergyReader.cs"   Link="src\EnergyReader.cs" />
+    <Compile Include="..\..\Pitwall.Addin\JournalReader.cs"           Link="src\JournalReader.cs" />
+    <Compile Include="..\..\Pitwall.Addin\Unsubscriber.cs"            Link="src\Unsubscriber.cs" />
+  </ItemGroup>
+
+</Project>
