@@ -1,6 +1,6 @@
 # Pitwall Bridge — Status & Handoff
 
-_Living status doc. Last updated: 2026-06-29._
+_Living status doc. Last updated: 2026-06-30._
 _Companion to `docs/bridge-development-plan.md` (the task tracker). Read this first when resuming._
 
 ## What the bridge is
@@ -51,7 +51,14 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
 
-## Resolved this session (2026-06-29)
+## Resolved this session (2026-06-30)
+- **Energy, the honest reframe.** Confirmed at the rig that energy-in-MJ is **not in the IMSA replays at all** — not a code bug. The discovery dumps carry only `PowerMode` (deploy mode) + static fuel-strategy settings; `KilowattUIUpdateMessage` never fires and no `EnergyRemaining` field appears. Real MJ comes from HH decoding IMSA's **live** GTP telemetry, which the recorded/portal replays don't include. So `energy-probe.log` not appearing is expected: the new plugin isn't deployed yet (HH locks the DLL → close HH, run Pitwall Setup) **and** `energy.enabled=false`. Conclusion: the *measured* read (`EnergyReader`) can only be proven on a live/telemetry-bearing session (practice/warmup on race weekend, or a team recording made on a telemetry-connected rig).
+- **`power_mode` bug fixed.** It was mapped to `KilowattUIUpdateMessage` (never fires) → captured nothing. Repointed to `LapUIUpdateMessage.PowerMode` (where `300` actually appears). Deploy mode now captures with **no telemetry needed**.
+- **Competitor energy ESTIMATE built (new feature).** Since rivals' energy is *always* modelled (HH does the same), added an honest model: `Pitwall.Addin/EnergyModel.cs` (pure, clamped, tested) + worksheet fn **`PW.EnergyEst(car, energyPerLap, stintEnergy, [field])`** (`remaining`/`pct`/`used`/`laps`/`stintlap`). It reads real observed laps + the HH **stint anchor** (`StintUIUpdateMessage.StartingLap` → new `stint_start_lap` channel; `InOutLapUIUpdateMessage.StintLapNumber` → `stint_lap`), derives laps-this-stint, and the strategist supplies the BoP per-lap/per-stint MJ. Distinct fn name so a modelled number is never mistaken for telemetry. Journal stays raw (no model rows). 
+- **Synthetic self-test.** `Simulate-Journal.ps1` now emits a realistic moving stint/energy sawtooth (`-EnergyPerLap`/`-StintEnergy`), so `PW.EnergyEst` (model) and `PW.Live("car","energy_remaining_mj")` (raw rows) can both be validated against a believable race with no HH. Proves the consumer pipe end-to-end.
+- **Tests: 24 green** (was 16; +8 for `EnergyModel`). `dotnet test src/windows/tests/Pitwall.Tests`.
+
+## Resolved earlier (2026-06-29)
 - **~~Deploy the plugin fix~~** — done. Deployed copy is current; `channels.json` leftover deleted.
 - **~~T3 — channel discovery~~** — done. Ran discovery on a live MPC + WTC replay (`docs/discovery-impc.log`, `docs/discovery-iwtc.log`). Corrected `channels.jsonc`: `LapTime`→`Laptime`; `time_remaining` moved from `EstimatedTimeRemainingUIUpdateMessage` (no such field) to `SessionStatusUIUpdateMessage.TimeRemaining`; flag `FlagState`→`TrackStatus`. `lap`/`session_time` were already right.
 - **~~T4b — session lifecycle~~** — answered & built. Confirmed at the rig: **HH reuses ONE plugin instance across sessions** (loaded a 2nd replay without restarting HH → same journal folder kept filling). So the session-roll seam is now **implemented**: the writer rolls a fresh journal folder + repoints `current.txt` on HH's `ResetUIUpdateMessage(ItemID="All")` — which fires when a new race loads, no HH restart needed. Guards: only rolls if the current session produced data (drops the load-time reset and duplicate resets → no empty folders, no split races); a failed roll keeps the current feed alive; unique folder name even on same-second rolls.
@@ -60,7 +67,9 @@ src\windows\tools\Install-Pitwall.cmd -Uninstall
 1. **T5 — end-to-end with REAL HH data** *(now the critical-path test)* — proven with the simulator only; not yet with live timing. One replay now validates three things at once: the corrected channels, `PaintControl`/`RequiresPaint` (see #2), and the session roll (load a 2nd race without restarting HH → confirm a new journal folder appears and the add-in follows it via `current.txt`, with no stale cars from race 1).
 2. **RequiresPaint** *(folded into T5)* — plugin sets `RequiresPaint=true`; on the next replay confirm `PaintControl` actually fires for our headless control — i.e. `session_time`/`time_remaining`/`flag` rows appear in `journal.csv`. If lap rows appear but those don't, flip `RequiresPaint` to test.
 3. **PluginInfo.json `TargetVersionNumber="0.9"`** — confirm it matches the installed HH version.
-4. **T7 — GT energy (phase 2)** — **infrastructure built; needs a telemetry-ON rig run to finish.** SDK audit proved energy is not on the message bus; `EnergyReader.cs` now pulls it from HH's live `DataScoreboard` via reflection (config-gated, OFF by default, background-located, diagnostic writes `energy-probe.log`). `PowerMode` is captured today. Telemetry is OFF on the dev box (`Parameters.xml` → `ReadFuelRemainingFromTelemetry=False`). Finish: enable telemetry in HH, set `energy.enabled=true`, replay, read `energy-probe.log`, map the real property→channel. See plan T7.
+4. **T7 — GT energy (phase 2)** — **two paths, split by what's actually knowable.**
+   - *Estimate (rivals): DONE & testable today.* `PW.EnergyEst` + `EnergyModel` model competitor stint energy from observed laps + the HH stint anchor; validate now via the simulator's energy self-test. This is the path HH itself uses for rivals.
+   - *Measured (own car): blocked on live telemetry.* `EnergyReader.cs` pulls real MJ from HH's live `DataScoreboard` (config-gated, OFF by default, diagnostic writes `energy-probe.log`). Proven impossible to test on the current replays — they carry **no** GTP energy telemetry (only `PowerMode`). Finish requires a **telemetry-bearing** session: enable HH telemetry reading (`Parameters.xml` `ReadFuelRemainingFromTelemetry` is the master gate, still `False`; the IMSA championship-config toggle is a separate dependent switch), set `energy.enabled=true`, run on a live/practice feed or a telemetry-connected recording, read `energy-probe.log`, map the property→channel. See plan T7.
 5. **T8 — 8-hour soak** — stability/space over a full endurance race.
 6. **Distribution to a bare end-user machine** — the winget runtime-fallback path is untested on a machine with no .NET ≥6; a signed `.exe` wrapper is deferred (the `.cmd` + Desktop shortcut is the current "app").
 7. **Source control** — all of this work is **uncommitted on `main`** (new: `Shared/`, `tools/`, `channels.jsonc`, discovery logs; many modified). Decide branch/commit before the next phase.
