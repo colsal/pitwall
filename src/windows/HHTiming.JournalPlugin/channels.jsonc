@@ -35,10 +35,21 @@
     { "type": "SessionStatusUIUpdateMessage", "property": "TrackStatus",    "channel": "flag",           "enabled": true },
 
     // ---- PHASE 2: GTP hybrid -------------------------------------------------
-    // PowerMode (the hybrid deploy/regen mode) IS broadcast today via
-    // KilowattUIUpdateMessage - capture it now, no telemetry needed. Confirmed in
-    // discovery-iwtc.log (also appears on Lap/Sector messages).
-    { "type": "KilowattUIUpdateMessage", "property": "PowerMode", "channel": "power_mode", "enabled": true }
+    // PowerMode (the hybrid deploy mode, e.g. 300) IS broadcast today, no telemetry
+    // needed. CORRECTION (2026-06-30): it rides on LapUIUpdateMessage, NOT
+    // KilowattUIUpdateMessage - that message type never fires in the IMSA replays
+    // (absent from discovery-iwtc/impc.log). PowerMode=300 appears on Lap; Sector
+    // also carries a PowerMode (0) but we take the per-lap value as the deploy mode.
+    { "type": "LapUIUpdateMessage", "property": "PowerMode", "channel": "power_mode", "enabled": true },
+
+    // ---- STINT STRUCTURE (feeds the competitor energy ESTIMATE) -------------------
+    // HH broadcasts where each car's current stint began and how deep it is - real,
+    // observed per-car data (confirmed in discovery-iwtc.log). The add-in's PW.EnergyEst
+    // turns lap minus stint_start_lap into "laps this stint", then models energy from the
+    // strategist's BoP numbers. This is how rivals' energy is estimated honestly, exactly
+    // as HH does it (their telemetry only measures your own car). No telemetry needed.
+    { "type": "StintUIUpdateMessage",    "property": "StartingLap",    "channel": "stint_start_lap", "enabled": true },
+    { "type": "InOutLapUIUpdateMessage", "property": "StintLapNumber", "channel": "stint_lap",       "enabled": true }
   ],
 
   // ---- ENERGY (experimental pull) --------------------------------------------
