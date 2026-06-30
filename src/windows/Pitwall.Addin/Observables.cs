@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using ExcelDna.Integration;
 
 namespace Pitwall.Addin
@@ -44,6 +45,78 @@ namespace Pitwall.Addin
             }
 
             return _reader.OnTick(Push);
+        }
+    }
+
+    /// <summary>
+    /// Pushes a live ENERGY ESTIMATE for one car (see EnergyModel - this is a model, not
+    /// telemetry). Each tick it reads the car's observed lap and stint-start lap from the
+    /// feed, derives laps-this-stint, and runs the strategist's per-stint / per-lap energy
+    /// numbers through the model. Emits only on change; blanks (#N/A) when the feed is
+    /// OFFLINE or the car hasn't reported a lap yet, so a dead feed never shows a frozen
+    /// estimate. Pure read - never writes to the workbook.
+    /// </summary>
+    internal class EnergyEstObservable : IExcelObservable
+    {
+        private readonly JournalReader _reader;
+        private readonly string _car;
+        private readonly string _field;
+        private readonly double _energyPerLap;
+        private readonly double _stintEnergy;
+
+        public EnergyEstObservable(JournalReader reader, string car, double energyPerLap, double stintEnergy, string field)
+        {
+            _reader = reader;
+            _car = car;
+            _energyPerLap = energyPerLap;
+            _stintEnergy = stintEnergy;
+            _field = (field ?? "remaining").Trim().ToLowerInvariant();
+        }
+
+        public IDisposable Subscribe(IExcelObserver observer)
+        {
+            object last = null;
+            bool hasLast = false;
+
+            void Push()
+            {
+                object next = Compute();
+                if (hasLast && Equals(next, last)) return;
+                last = next; hasLast = true;
+                observer.OnNext(next);
+            }
+
+            return _reader.OnTick(Push);
+        }
+
+        private object Compute()
+        {
+            if (_reader.IsOffline) return ExcelError.ExcelErrorNA;
+            if (!TryReadDouble("lap", out double lap)) return ExcelError.ExcelErrorNA;   // no lap yet -> nothing to estimate
+
+            // HH broadcasts the lap each stint started on; absent it (e.g. pre-first-pit
+            // or a feed without stint messages) we treat the green flag as the start.
+            double startLap = TryReadDouble("stint_start_lap", out double sl) ? sl : 1.0;
+            double lapsThisStint = Math.Max(0, lap - startLap + 1);
+
+            if (!EnergyModel.TryEstimate(lapsThisStint, _energyPerLap, _stintEnergy, out EnergyModel.Estimate e))
+                return ExcelError.ExcelErrorNA;
+
+            switch (_field)
+            {
+                case "pct":                            return Math.Round(e.RemainingPct, 4);
+                case "used": case "used_mj":           return Math.Round(e.UsedMj, 3);
+                case "laps": case "laps_left":         return Math.Round(e.LapsRemaining, 2);
+                case "stintlap": case "laps_this_stint": return lapsThisStint;
+                default:                               return Math.Round(e.RemainingMj, 3);   // "remaining"
+            }
+        }
+
+        private bool TryReadDouble(string channel, out double val)
+        {
+            val = 0;
+            if (!_reader.TryGetByKey(_reader.Key(_car, channel), out JournalReader.Cell cell)) return false;
+            return double.TryParse(cell.Value, NumberStyles.Any, CultureInfo.InvariantCulture, out val);
         }
     }
 

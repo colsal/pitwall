@@ -28,6 +28,7 @@
     <Compile Include="..\..\HHTiming.JournalPlugin\EnergyReader.cs"   Link="src\EnergyReader.cs" />
     <Compile Include="..\..\Pitwall.Addin\JournalReader.cs"           Link="src\JournalReader.cs" />
     <Compile Include="..\..\Pitwall.Addin\Unsubscriber.cs"            Link="src\Unsubscriber.cs" />
+    <Compile Include="..\..\Pitwall.Addin\EnergyModel.cs"             Link="src\EnergyModel.cs" />
   </ItemGroup>
 
 </Project>

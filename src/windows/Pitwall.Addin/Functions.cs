@@ -23,6 +23,28 @@ namespace Pitwall.Addin
                 () => new ValueObservable(reader, reader.Key(car, channel)));
         }
 
+        /// <summary>
+        /// Live ESTIMATE of a car's stint energy - a model, NOT telemetry (a separate
+        /// function name from PW.Live on purpose, so a modelled number is never mistaken
+        /// for a measured one). You supply the event's BoP figures; the feed supplies the
+        /// laps. field: "remaining" (MJ, default) | "pct" | "used" | "laps" | "stintlap".
+        ///
+        ///   =IFERROR(PW.EnergyEst("96", $B$1, $B$2), "")          ' MJ left this stint
+        ///   =IFERROR(PW.EnergyEst("96", $B$1, $B$2, "laps"), "")  ' laps of energy left
+        ///
+        /// where B1 = MJ per lap, B2 = MJ per full stint (from the BoP sheet).
+        /// </summary>
+        [ExcelFunction(Name = "PW.EnergyEst", Description = "Estimated stint energy for a car (MODEL, not telemetry)")]
+        public static object EnergyEst(string car, double energyPerLap, double stintEnergy,
+            [ExcelArgument(Description = "remaining (MJ) | pct | used | laps | stintlap")] object field)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            string f = field is string s ? s : "remaining";
+            return ExcelAsyncUtil.Observe("PW.EnergyEst", new object[] { car, energyPerLap, stintEnergy, f },
+                () => new EnergyEstObservable(reader, car, energyPerLap, stintEnergy, f));
+        }
+
         [ExcelFunction(Name = "PW.Status", Description = "Feed status: LIVE / STALE / OFFLINE")]
         public static object Status()
         {

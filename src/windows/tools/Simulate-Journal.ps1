@@ -23,17 +23,34 @@
   Don't write heartbeats. Use it to test that the feed is reported OFFLINE / cells
   blank even while values are still being written (a heartbeat-only liveness check).
 
+.PARAMETER EnergyPerLap
+  MJ burned per lap, per car (self-test of the energy estimate). Default 25.
+
+.PARAMETER StintEnergy
+  MJ allowed in a full stint (self-test of the energy estimate). Default 900.
+  The car "pits" (stint_start_lap resets) when the stint energy runs out.
+
+  These two drive a realistic, moving energy picture so you can validate
+  PW.EnergyEst (the model) AND PW.Live("car","energy_remaining_mj") (raw rows)
+  against a believable race WITHOUT HH or live telemetry. Match them to your
+  BoP sheet to rehearse the real event.
+
 .EXAMPLE
   pwsh -File Simulate-Journal.ps1
 .EXAMPLE
   pwsh -File Simulate-Journal.ps1 -RollAfter 30 -Seconds 120
+.EXAMPLE
+  # rehearse the energy estimate: in Excel =PW.EnergyEst("96",25,900) should track this
+  pwsh -File Simulate-Journal.ps1 -EnergyPerLap 25 -StintEnergy 900
 #>
 [CmdletBinding()]
 param(
   [string[]] $Cars = @('96','97','7'),
   [int]      $Seconds = 1800,
   [int]      $RollAfter = 0,
-  [switch]   $NoHeartbeat
+  [switch]   $NoHeartbeat,
+  [double]   $EnergyPerLap = 25,
+  [double]   $StintEnergy = 900
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,6 +92,11 @@ $journal = New-Session
 $start = Get-Date
 $lastRoll = $start
 $lap = @{}; foreach ($c in $Cars) { $lap[$c] = 1 }
+
+# Per-car stint state for the energy self-test. Stagger the starting lap a little so the
+# cars don't all pit on the same lap - looks more like a real field.
+$stintStart = @{}; $i = 0
+foreach ($c in $Cars) { $stintStart[$c] = 1 - ($i++ % 4) * 5 }   # e.g. 1, -4, -9, -14
 $raceSeconds = 2 * 60 * 60        # pretend it's a 2h race for the countdown
 
 Write-Host "Simulating cars $($Cars -join ', '). Ctrl-C to stop (then watch STALE -> OFFLINE)."
@@ -100,6 +122,23 @@ for ($t = 0; $t -lt $Seconds; $t++) {
     if ($t -gt 0 -and $t % 5 -eq 0) { $lap[$c]++ }
     Write-Row $journal $c 'lap' $lap[$c]
     Write-Row $journal $c 'last_lap_s' ('{0:0.000}' -f (95 + (Get-Random -Minimum -150 -Maximum 150) / 100))
+
+    # Energy self-test: derive laps-this-stint, burn the stint down, "pit" (reset the
+    # stint anchor) when it's spent. We emit the SAME signals the real pipe uses:
+    #   - stint_start_lap : the HH stint anchor (what PW.EnergyEst reads to model rivals)
+    #   - energy_remaining_mj / _pct : raw rows (what PW.Live shows when telemetry exists)
+    # so a dry run exercises BOTH paths with believable, moving numbers.
+    $stintLap = $lap[$c] - $stintStart[$c] + 1
+    if ($stintLap * $EnergyPerLap -ge $StintEnergy) {   # stint energy spent -> pit
+      $stintStart[$c] = $lap[$c]
+      $stintLap = 1
+    }
+    $used   = [Math]::Min($stintLap * $EnergyPerLap, $StintEnergy)
+    $remain = $StintEnergy - $used
+    Write-Row $journal $c 'stint_start_lap'    $stintStart[$c]
+    Write-Row $journal $c 'energy_remaining_mj'  ('{0:0.0}'  -f $remain)
+    Write-Row $journal $c 'energy_remaining_pct' ('{0:0.000}' -f ($remain / $StintEnergy))
+    Write-Row $journal $c 'power_mode' 300
   }
 
   # Heartbeat every 5 s (this is what drives LIVE/STALE/OFFLINE).
