@@ -20,7 +20,7 @@ echo.
 if not "%RC%"=="0" (
   echo Setup hit a problem - read the messages above.
 ) else (
-  echo Setup finished. Restart Excel, then type  =PW.Diag()  in a cell to check.
+  echo Setup finished. Close Excel, then double-click "Pitwall" on the Desktop.
 )
 echo.
 pause

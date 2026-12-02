@@ -18,6 +18,11 @@
       so a stale 32-bit registration can't shadow the new one. Takes effect next Excel start.
    3. Builds the HH plugin (it auto-deploys to Documents\HH Timing\Plugins\JournalBridge),
       unless HH Timing is running (it locks the DLL) - then it tells you to close HH and skips.
+   4. Installs the race workbook to Documents\Pitwall\Pitwall.xlsx. When a NEW version of the
+      workbook ships, the strategist's current copy is first moved to Documents\Pitwall\Archive\
+      (dated), never silently overwritten.
+   5. Puts two icons on the Desktop: "Pitwall" (race day: check setup, open the workbook) and
+      "Pitwall Setup" (this installer).
 
 .PARAMETER Uninstall
   Remove the Pitwall add-in registration from Excel. Leaves the copied files in place.
@@ -51,6 +56,11 @@ $addinProj   = Join-Path $winDir 'Pitwall.Addin\Pitwall.Addin.csproj'
 $pluginProj  = Join-Path $winDir 'HHTiming.JournalPlugin\HHTiming.JournalPlugin.csproj'
 $addinHome   = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Pitwall\Addin'
 $installedXll = Join-Path $addinHome 'Pitwall.Addin.xll'
+$pitwallHome = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Pitwall'
+$repoWorkbook = Join-Path (Split-Path -Parent $winDir) 'workbook\Pitwall.xlsx'   # ...\src\workbook
+$userWorkbook = Join-Path $pitwallHome 'Pitwall.xlsx'
+$templateCopy = Join-Path $pitwallHome 'Template\Pitwall.xlsx'
+$launcher     = Join-Path $PSScriptRoot 'Start-Pitwall.ps1'
 
 function Get-ExcelOptionsKey {
   # Newest Office version present under HKCU (16.0 = 2016/2019/2021/365).
@@ -77,22 +87,77 @@ function Get-ExcelIs64 {
   return [Environment]::Is64BitOperatingSystem
 }
 
-function New-SetupShortcut {
-  # Drop a double-clickable "Pitwall Setup" shortcut on the Desktop so the operator
-  # never has to find the script under src\windows\tools. Best-effort; never fatal.
+function Get-ExcelExe {
+  try { return (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe' -ErrorAction Stop).'(default)' }
+  catch { return $null }
+}
+
+function New-Shortcuts {
+  # Two Desktop icons so the operator never has to find scripts under src\windows\tools:
+  #   "Pitwall"        race day - checks setup, opens the workbook (no console window)
+  #   "Pitwall Setup"  install / update (this script, with a visible console)
+  # Best-effort; never fatal.
   try {
-    $cmd = Join-Path $PSScriptRoot 'Install-Pitwall.cmd'
-    if (-not (Test-Path $cmd)) { return }
     $desktop = [Environment]::GetFolderPath('Desktop')
-    $lnk = Join-Path $desktop 'Pitwall Setup.lnk'
     $sh = New-Object -ComObject WScript.Shell
-    $s = $sh.CreateShortcut($lnk)
-    $s.TargetPath = $cmd
-    $s.WorkingDirectory = $PSScriptRoot
-    $s.Description = 'Install / update the Pitwall race bridge'
-    $s.Save()
-    Write-Host "Desktop shortcut: $lnk"
+
+    if (Test-Path $launcher) {
+      $s = $sh.CreateShortcut((Join-Path $desktop 'Pitwall.lnk'))
+      $s.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+      $s.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $launcher
+      $s.WorkingDirectory = $PSScriptRoot
+      $s.WindowStyle = 7          # start minimised, so no console flashes up
+      $s.Description = 'Open the Pitwall race workbook'
+      $excel = Get-ExcelExe
+      if ($excel -and (Test-Path $excel)) { $s.IconLocation = "$excel,0" }
+      $s.Save()
+      Write-Host "Desktop icon: Pitwall"
+    }
+
+    $cmd = Join-Path $PSScriptRoot 'Install-Pitwall.cmd'
+    if (Test-Path $cmd) {
+      $s = $sh.CreateShortcut((Join-Path $desktop 'Pitwall Setup.lnk'))
+      $s.TargetPath = $cmd
+      $s.WorkingDirectory = $PSScriptRoot
+      $s.Description = 'Install / update the Pitwall race bridge'
+      $s.Save()
+      Write-Host "Desktop icon: Pitwall Setup"
+    }
   } catch { }
+}
+
+function Install-Workbook {
+  # Put the race workbook at Documents\Pitwall\Pitwall.xlsx. The strategist types into his
+  # copy, so it is only replaced when a NEW template version ships - and then the old copy
+  # is archived first (Documents\Pitwall\Archive\Pitwall_<date>.xlsx), never overwritten.
+  if (-not (Test-Path $repoWorkbook)) { Write-Host "Workbook template not found at $repoWorkbook - skipped."; return }
+  $newHash = (Get-FileHash $repoWorkbook).Hash
+  $oldHash = if (Test-Path $templateCopy) { (Get-FileHash $templateCopy).Hash } else { $null }
+
+  if (Test-Path $userWorkbook) {
+    $userHash = (Get-FileHash $userWorkbook).Hash
+    $isNewVersion = if ($oldHash) { $oldHash -ne $newHash } else { $userHash -ne $newHash }
+    if ($isNewVersion -and $userHash -ne $newHash) {
+      $archiveDir = Join-Path $pitwallHome 'Archive'
+      New-Item -ItemType Directory -Force -Path $archiveDir | Out-Null
+      $dest = Join-Path $archiveDir ('Pitwall_{0:yyyyMMdd_HHmmss}.xlsx' -f (Get-Date))
+      try { Move-Item $userWorkbook $dest -ErrorAction Stop }
+      catch {
+        Write-Host "New workbook version available, but Pitwall.xlsx is open in Excel. Close it and re-run Setup."
+        return
+      }
+      Write-Host "Archived previous workbook -> $dest"
+    }
+  }
+  if (-not (Test-Path $userWorkbook)) {
+    New-Item -ItemType Directory -Force -Path $pitwallHome | Out-Null
+    Copy-Item $repoWorkbook $userWorkbook
+    Write-Host "Installed workbook -> $userWorkbook"
+  } else {
+    Write-Host "Workbook up to date -> $userWorkbook"
+  }
+  New-Item -ItemType Directory -Force -Path (Split-Path $templateCopy) | Out-Null
+  Copy-Item $repoWorkbook $templateCopy -Force
 }
 
 function Set-RollForward {
@@ -168,6 +233,7 @@ function Set-PitwallRegistration {
 if ($Uninstall) {
   $k = Set-PitwallRegistration -Remove
   Set-RollForward -Remove
+  Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Pitwall.lnk') -ErrorAction SilentlyContinue
   Write-Host "Removed Pitwall add-in registration from $k"
   Write-Host "Removed the DOTNET_ROLL_FORWARD user environment variable."
   Write-Host "Restart Excel for it to take effect. (Files under $addinHome were left in place.)"
@@ -231,9 +297,11 @@ Set-RollForward
 Write-Host "Set DOTNET_ROLL_FORWARD=Major (lets the add-in run on any installed .NET 6+ runtime)."
 Confirm-DotnetRuntime
 
-if (-not $NoShortcut) { New-SetupShortcut }
+Install-Workbook
+
+if (-not $NoShortcut) { New-Shortcuts }
 
 Write-Host ""
-Write-Host "Done. FULLY CLOSE Excel and reopen it (so it picks up DOTNET_ROLL_FORWARD),"
-Write-Host "then in any cell type  =PW.Diag()  - it should return 'Pitwall <version> | ...'."
-Write-Host "If it shows #NAME?, check File > Options > Add-ins > Manage: Disabled Items."
+Write-Host "Done. FULLY CLOSE Excel, then double-click 'Pitwall' on the Desktop."
+Write-Host "The FEED light on the GT/GS tabs reads LIVE once HH Timing is running a session."
+Write-Host "If cells show #NAME?, check File > Options > Add-ins > Manage: Disabled Items."
