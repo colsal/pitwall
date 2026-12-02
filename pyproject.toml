@@ -1,7 +1,7 @@
 [project]
 name = "imsa"
 version = "0.1.0"
-description = "Scraping and data analysis of IMSA and race data"
+description = "IMSA race-strategy tooling: historical results pipeline, dashboard, and strategy-workbook generator"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,4 +9,9 @@ dependencies = [
     "curl-cffi>=0.15.0",
     "pandas>=3.0.3",
     "streamlit>=1.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "openpyxl>=3.1.5",
 ]
