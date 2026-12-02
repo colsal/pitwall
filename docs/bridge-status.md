@@ -1,14 +1,15 @@
 # Pitwall Bridge — Status & Handoff
 
-_Living status doc. Last substantive update: 2026-06-30 (docs consolidated 2026-07-01)._
+_Living status doc. Last substantive update: 2026-12-02._
 _Doc map: [`docs/README.md`](README.md). Task contract: [`bridge-development-plan.md`](bridge-development-plan.md). Read this first when resuming._
 
 > **At a glance:** Phase-1 bridge is **proven end-to-end against real HH data** (T5/T6 done,
 > 2026-07-01): plugin deployed, journal filling from a live replay, add-in ticking in Excel;
 > `PW.Diag`/`PW.Status`/`PW.Live` all green, including session-wide channels via `PaintControl`
-> (so `RequiresPaint` behaves for our headless control). Committed on branch
-> `pitwall-bridge-hardening`. **Next:** T7 measured energy (blocked on a telemetry-bearing
-> session) and T8 the 8-hour soak.
+> (so `RequiresPaint` behaves for our headless control). **Next:** the strategist's
+> requirements in [`strategist-requirements.md`](strategist-requirements.md) (which now set
+> direction), T7 energy (blocked on obtaining race recordings that carry energy data) and T8
+> the 8-hour soak.
 
 ## What the bridge is
 Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `journal.csv` → Excel-DNA add-in (consumer) → Excel cells.** The two halves are fully decoupled; they share only the CSV and a path resolver. End goal: a "set and forget" standalone app a strategist can install once.
@@ -35,23 +36,24 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 | Journal housekeeping | `…/JournalHousekeeping.cs` | Done. Runs once at plugin startup on a background thread: prunes empty session folders, gzips finalized `journal.csv`→`.csv.gz` (~10x), caps to newest 60 sessions. Best-effort, never touches the live journal or blocks HH. |
 | Installer | `src/windows/tools/Install-Pitwall.{ps1,cmd}` | Done. Bitness detect, stable-home copy, registry register, env var, winget runtime fallback, `-Uninstall`. |
 | Test harness | `src/windows/tools/Simulate-Journal.ps1` | Done & verified. `-RollAfter`, `-NoHeartbeat`. |
-| Unit tests | `src/windows/tests/Pitwall.Tests/` | 37 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, and the `Series` windowed reducers. |
+| Unit tests | `src/windows/tests/Pitwall.Tests/` | 50 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, the `Series` windowed reducers, `PitModel` and `EnergySource`. |
 | Analytics (`PW.Stat`) | `Pitwall.Addin/Series.cs` + `JournalReader` history | Done. Bounded per-channel numeric history feeds pure windowed reducers (mean/median/min/max/range/std/var/slope/delta/count/sum). One worksheet fn `PW.Stat(car, channel, stat, [window])`; cross-car analytics compose in the sheet. |
 | Pit window (`PW.PitBy`) | `Pitwall.Addin/PitModel.cs` | Done. From MEASURED `energy_remaining_mj` + a burn rate: `PW.EnergyLaps(car, burnPerLap, [reserve])` = laps of runway; `PW.PitBy(...)` = the lap to pit by (laps completed + whole runway). Validated on the simulator's energy sawtooth; real own-car telemetry still gated by T7. |
 | Energy provenance (`PW.Energy`/`PW.EnergySource`) | `Pitwall.Addin/EnergySource.cs` | Done. One resolver picks MEASURED (fresh `energy_remaining_mj` = real HH telemetry) over ESTIMATED (model) over NONE. `PW.Energy(car, perLap, stint, [field])` = best-available value (swaps seamlessly when telemetry connects); `PW.EnergySource(car)` = the flag (`HH`/`EST`/`NONE`). Both share the resolver so they never disagree. Freshness-gated so a telemetry drop reverts to EST, not a frozen value. |
 
 ## Current machine state (this dev box)
 - **Add-in installed:** `Documents\Pitwall\Addin\Pitwall.Addin.xll` (registered in Excel `OPEN`; auto-loads for all workbooks, no checkbox).
-- **Env var:** `DOTNET_ROLL_FORWARD=Major` (User) — set. Required because ExcelDna is net6-based and this box has only .NET 3.1 + 10. See `Pitwall.Addin/README.md` "Runtime requirement" and memory `pitwall-runtime-rollforward`.
+- **Env var:** `DOTNET_ROLL_FORWARD=Major` (User) — set. Required because ExcelDna is net6-based and this box has only .NET 3.1 + 10. See `Pitwall.Addin/README.md` "Runtime requirement".
 - **Deployed plugin:** `Documents\HH Timing\Plugins\JournalBridge\` — **current** (rebuilt 2026-06-29): has the `Assembly.Location` fix, the corrected `channels.jsonc`, and the session-roll seam. The stale `channels.json` leftover has been deleted.
 - **Installed add-in is the uncompressed diagnostic build** (functionally identical); a normal shortcut run will refresh it to the standard compressed `.xll`.
 
 ## How to deploy / run
 ```
-# Deploy the plugin fix (REQUIRED next — gets real HH data flowing):
-#   1. Fully close HH Timing (it locks the loaded DLL).
-#   2. Double-click "Pitwall Setup"  (or: Install-Pitwall.cmd)
-#   3. Reopen HH; confirm NO new plugin-init-error.log and a journal folder appears.
+# Install / update both halves (re-run after any code change):
+#   1. Fully close HH Timing (it locks the loaded plugin DLL).
+#   2. Double-click "Pitwall Setup"  (or: src\windows\tools\Install-Pitwall.cmd)
+#   3. Open HH + a session/replay; a journal folder appears under Documents\Pitwall\Journals.
+#   4. In Excel: =PW.Diag(), =PW.Status() -> LIVE
 
 # Test the add-in without HH:
 powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
@@ -61,7 +63,16 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
 
-## Resolved this session (2026-07-01)
+## Resolved 2026-12-01
+- **Why no energy in replays — confirmed at the data level.** Decoded all five local `.hhreplay`
+  files (~700k messages; Detroit, WGI 2024/2026, Long Beach GTP, WGI MPC). Each is the raw
+  timing feed only (`$A $COMP $G $H $J $F $L …` records): positions, laps, sectors, passings,
+  flags — **no energy field for any car**. Position *is* present (`$G`), useful for requirement
+  R2. The public/portal replays carry no energy; the user is sourcing recordings that do. The
+  July `energy-probe.log` also shows the reader never located HH's scoreboard, so that lookup
+  is part of the T7 test once such a recording exists.
+
+## Resolved 2026-07-01
 - **T5/T6 — real-HH end-to-end: DONE (critical path cleared).** Deployed plugin + add-in against a
   live replay; `PW.Diag` reports `LIVE` with a real journal path, per-car channels tick
   (`PW.Live("96","lap")`), and **session-wide channels flow too** (`PW.Live("*","time_remaining")`)
@@ -101,7 +112,7 @@ src\windows\tools\Install-Pitwall.cmd -Uninstall
 
 ## Resolved earlier (2026-06-29)
 - **~~Deploy the plugin fix~~** — done. Deployed copy is current; `channels.json` leftover deleted.
-- **~~T3 — channel discovery~~** — done. Ran discovery on a live MPC + WTC replay (`docs/discovery-impc.log`, `docs/discovery-iwtc.log`). Corrected `channels.jsonc`: `LapTime`→`Laptime`; `time_remaining` moved from `EstimatedTimeRemainingUIUpdateMessage` (no such field) to `SessionStatusUIUpdateMessage.TimeRemaining`; flag `FlagState`→`TrackStatus`. `lap`/`session_time` were already right.
+- **~~T3 — channel discovery~~** — done. Ran discovery on a live MPC + WTC replay (`docs/reference/discovery-impc.log`, `docs/reference/discovery-iwtc.log`). Corrected `channels.jsonc`: `LapTime`→`Laptime`; `time_remaining` moved from `EstimatedTimeRemainingUIUpdateMessage` (no such field) to `SessionStatusUIUpdateMessage.TimeRemaining`; flag `FlagState`→`TrackStatus`. `lap`/`session_time` were already right.
 - **~~T4b — session lifecycle~~** — answered & built. Confirmed at the rig: **HH reuses ONE plugin instance across sessions** (loaded a 2nd replay without restarting HH → same journal folder kept filling). So the session-roll seam is now **implemented**: the writer rolls a fresh journal folder + repoints `current.txt` on HH's `ResetUIUpdateMessage(ItemID="All")` — which fires when a new race loads, no HH restart needed. Guards: only rolls if the current session produced data (drops the load-time reset and duplicate resets → no empty folders, no split races); a failed roll keeps the current feed alive; unique folder name even on same-second rolls.
 
 ## Open questions still in the air

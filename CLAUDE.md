@@ -4,31 +4,47 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Scraping and data analysis of IMSA historical race results from `https://imsa.results.alkamelcloud.com`. Two series are covered: IMSA WeatherTech SportsCar Championship (`wsc`) and IMSA Michelin Pilot Challenge (`mpc`, named Continental Tire SportsCar Challenge before 2019 — same series). `scraper.py` mirrors the site's CSV/JSON results into `data/raw/Results/` (gzipped); `aggregator.py` transforms them into tidy per-table CSVs in `data/processed/`. End goal: dashboards and predictive models for race strategists.
+Race-strategy tooling for IMSA: WeatherTech SportsCar Championship (`wsc`) and Michelin Pilot Challenge (`mpc`, named Continental Tire SportsCar Challenge before 2019 — same series). Two independent parts:
 
-## Tooling
+1. **Live bridge (C#, Windows)** — `src/windows/`. HH Timing plugin → append-only `journal.csv` → Excel-DNA add-in exposing `PW.*` worksheet functions. Plus `src/workbook/`, which generates the strategy workbook wired to those functions. This is the active work.
+2. **Historical data (Python)** — `scraper.py` mirrors `https://imsa.results.alkamelcloud.com` into `data/raw/Results/` (gzipped); `aggregator.py` builds tidy per-table CSVs in `data/processed/`; a Streamlit app explores them.
 
-- Package/env manager: **uv** (a `uv.lock` is committed; do not hand-edit `pyproject.toml` dependencies — use `uv add`).
-- Python: pinned to **3.12** via `.python-version`; `pyproject.toml` requires `>=3.11`.
+**Direction:** `docs/strategist-requirements.md` holds the strategist's must-haves and **overrides** older plans (`docs/vision/`) where they conflict. Requirements there are captured first and built only when the user says so. Resume bridge work from `docs/bridge-status.md`; `docs/README.md` maps every doc.
 
 ## Common commands
 
 ```bash
-uv sync                  # install/refresh the venv from uv.lock
-uv add <pkg>             # add a runtime dependency
-uv add --dev <pkg>       # add a dev dependency
-uv run python main.py    # run the entrypoint stub
-uv run python -m imsa_scraper.scraper      # mirror site -> data/raw/ (needs PYTHONPATH=src)
-PYTHONPATH=src uv run python -m imsa_scraper.aggregator  # data/raw/ -> data/processed/*.csv
-uv run streamlit run src/app/streamlit_app.py            # launch the dashboard
+# Live bridge (Windows)
+src\windows\tools\Install-Pitwall.cmd               # build + install add-in and plugin (close HH Timing first)
+dotnet test src/windows/tests/Pitwall.Tests          # unit tests (pure logic, no HH/Excel needed)
+dotnet build src/windows/Pitwall.sln -c Release
+powershell -ExecutionPolicy Bypass -File src/windows/tools/Simulate-Journal.ps1   # fake race journal, no HH needed
+
+# Python (uv)
+uv sync                                                   # install/refresh the venv from uv.lock
+uv add <pkg> / uv add --dev <pkg>                         # never hand-edit pyproject dependencies
+PYTHONPATH=src uv run python -m imsa_scraper.scraper      # mirror site -> data/raw/
+PYTHONPATH=src uv run python -m imsa_scraper.aggregator   # data/raw/ -> data/processed/*.csv
+uv run streamlit run src/app/streamlit_app.py             # dashboard
+uv run python src/workbook/build_pitwall_workbook.py      # -> workbooks/pitwall_race.xlsx
 ```
 
-There is no test runner, linter, or formatter configured yet. If you add one, wire it through `uv run` (e.g. `uv run pytest`) and record the command here.
+No Python test runner, linter, or formatter yet. If you add one, wire it through `uv run` and record it here. Python is pinned to 3.12 (`.python-version`); `pyproject.toml` requires `>=3.11`.
+
+## Bridge invariants (do not break)
+
+1. Journal schema is frozen: `seq, ts_utc, source, car, channel, value`. Grow by new `channel` values only.
+2. What gets captured is config (`HHTiming.JournalPlugin/channels.jsonc`), not code. Use `"discovery": true` to log HH's real message/property names before adding a channel.
+3. The plugin never throws into HH and never blocks it.
+4. The add-in never writes to the workbook; live cells are `IFERROR`-wrapped so they blank when the feed is down. Manual entry always beats live.
+5. Session-wide channels (`time_remaining`, `session_time`, `flag`) are keyed to car `"*"`.
+6. The add-in needs `DOTNET_ROLL_FORWARD=Major` (Excel-DNA targets .NET 6; don't install EOL .NET 6). The installer sets it.
 
 ## Layout
 
-- `src/imsa_scraper/` — scraper + aggregator package (not declared as a package in `pyproject.toml`; run with `PYTHONPATH=src`).
+- `src/windows/HHTiming.JournalPlugin/` — producer; `Pitwall.Addin/` — consumer (`Functions.cs` lists every `PW.*`); `Shared/BridgePaths.cs` — linked into both; `tests/Pitwall.Tests/` — xUnit tests that link the pure source files; `tools/` — installer + simulator.
+- `src/workbook/` — openpyxl generator for the strategy workbook. Output and the strategist's own workbook live in `workbooks/`, which is gitignored and must stay that way.
+- `src/imsa_scraper/` — scraper + aggregator (not declared as a package in `pyproject.toml`; run with `PYTHONPATH=src`).
 - `src/app/` — single-page Streamlit dashboard (`streamlit_app.py`); cached loaders live in `core/data.py` (no PYTHONPATH needed — `streamlit run` adds the script dir to `sys.path`). On first run it mirrors `laps.csv` into a column-pruned `data/cache/laps.parquet` and serves per-event slices from it with filter pushdown.
-- `data/raw/Results/<season>/<event>/<championship>/<session>/` — gzipped mirror of the site. Quirks: semicolon-delimited CSVs with BOM, status variants (Amended/Official/Provisional/Unofficial), naming drift across seasons, long races split into `Hour N` subdirs (per-hour time cards are cumulative).
+- `data/` (gitignored) — `data/raw/Results/<season>/<event>/<championship>/<session>/` is the gzipped mirror. Quirks: semicolon-delimited CSVs with BOM, status variants (Amended/Official/Provisional/Unofficial), naming drift across seasons, long races split into `Hour N` subdirs (per-hour time cards are cumulative).
 - `data/processed/` — aggregator output, one CSV per table (race_results, qualifying_results, drivers, laps, weather, hourly_standings, pit_stops, flags). Starting-grid files (redundant with qualifying results) and track-limits files (too sparse) are deliberately skipped in `classify`. Every table is keyed by `season, series, event, session, session_type, session_timestamp`. Car `number` is a string (`01` != `1`). Raw timing strings (`2:40:11.281`, `1:00'27.736`, `1:35.446`, `+3.658`, `+2 Laps`) are kept verbatim, and the aggregator adds derived companions next to each: durations and wall-clock times get `<col>_seconds` (float, ms-rounded); gap columns get `<col>_seconds` + `<col>_laps`, where laps-down gaps get estimated seconds = laps behind x the car's last completed lap time from the laps table (policy lives in `lap_gap_to_seconds`); `session_timestamp` gets `session_datetime`; weather's epoch `time_utc_seconds` gets `time_utc`. Which columns are treated is driven by the `DURATION_COLUMNS` / `TIME_OF_DAY_COLUMNS` / `GAP_COLUMNS` maps in `aggregator.py`. Other derived fields (e.g. driver-change detection) still happen downstream.
-- `main.py` — top-level stub, separate from the `imsa_scraper` package.

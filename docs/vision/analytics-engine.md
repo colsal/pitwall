@@ -1,9 +1,10 @@
 # Analytics & Engine Plan — pitwall
 
-> ⚠️ **FUTURE / ASPIRATIONAL — design spec, no code yet.** This is the later analytics/ML
-> plane (lap-time spine, calibration, pit-strategy pricing). None of it is built. It sits
-> downstream of the live bridge that is the current work — see [`bridge-status.md`](bridge-status.md)
-> and the [doc map](README.md). Keep for direction; don't trust it for what exists.
+> 📐 **Earlier design vision (mid-2026) — kept for the thinking, not a description of what runs.**
+> Most of this is unbuilt. Where it conflicts with [`strategist-requirements.md`](../strategist-requirements.md),
+> the requirements win. What actually runs today: [`bridge-status.md`](../bridge-status.md) and the
+> [doc map](../README.md). Names here predate the code (`HHJournal` → `HHTiming.JournalPlugin`,
+> `pitwall.xll` → `Pitwall.Addin`).
 
 **Status:** Design spec. No code yet.
 **Purpose:** The single source of truth for the analytics plane — the modeling philosophy,
