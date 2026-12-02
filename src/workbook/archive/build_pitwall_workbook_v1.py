@@ -1,4 +1,10 @@
 """
+ARCHIVED (2026-12-02) -- v1 prototype, replaced by src/workbook/build_pitwall.py.
+Kept for its pit-window maths (Normal burn model, safe/expected/stretch band), to be
+reused when requirements R1/R2 are built. Known issue: it treats time_remaining as
+seconds, but HH sometimes sends clock text ("01:59:51"), so 'race laps left' can break.
+Still runnable: uv run python src/workbook/archive/build_pitwall_workbook_v1.py
+
 Generate workbooks/pitwall_race.xlsx -- the live-wired race strategy workbook (prototype).
 
 Builds a formula-only .xlsx (no macros) whose live cells pull from the Pitwall Excel
@@ -19,7 +25,6 @@ Design rules (see docs/strategist-requirements.md, which supersedes earlier plan
 
 Next: restructure into one visible GT tab + one GS tab (requirement R0).
 
-Regenerate:  uv run python src/workbook/build_pitwall_workbook.py
 Output goes to workbooks/ (gitignored -- generated files and the strategist's own
 workbook never enter git).
 """
@@ -447,7 +452,7 @@ commit_names()
 order=["Dashboard","Energy Window GT","Fuel Window GS","Config","Legend","_Feed"]
 wb._sheets.sort(key=lambda s: order.index(s.title) if s.title in order else 99)
 from pathlib import Path
-out_dir = Path(__file__).resolve().parents[2] / "workbooks"
+out_dir = Path(__file__).resolve().parents[3] / "workbooks"
 out_dir.mkdir(exist_ok=True)
 out = out_dir / "pitwall_race.xlsx"
 wb.save(out)
