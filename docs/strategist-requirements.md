@@ -24,7 +24,15 @@ Status key: 📝 captured · 🛠 in progress · ✅ built
 
 ---
 
-## R0 — The workbook itself (shapes every other requirement) 📝
+## R0 — The workbook itself (shapes every other requirement) 🛠
+
+**Built so far (2026-12-02):** bare minimum. Double-clicking **Pitwall** on the Desktop checks the
+setup and opens `Documents\Pitwall\Pitwall.xlsx`, which has a GT tab and a GS tab with live
+essentials, plus a hidden Config tab. R1 and R2 go onto these tabs when we build them. The old
+six-sheet prototype is archived in `src/workbook/archive/`.
+Asked: "I want the strategist to just click on pitwall and have it open up the correct excel
+workbook and do everything else it was doing already… archive the old version and just keep a
+bare minimum for now."
 
 **As asked (2026-12-01):** "This whole project is also not going to replace his old one. It's going
 to be a totally new Excel workbook all of our calcs will pull into. One tab for GT, one for GS."

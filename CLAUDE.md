@@ -26,7 +26,7 @@ uv add <pkg> / uv add --dev <pkg>                         # never hand-edit pypr
 PYTHONPATH=src uv run python -m imsa_scraper.scraper      # mirror site -> data/raw/
 PYTHONPATH=src uv run python -m imsa_scraper.aggregator   # data/raw/ -> data/processed/*.csv
 uv run streamlit run src/app/streamlit_app.py             # dashboard
-uv run python src/workbook/build_pitwall_workbook.py      # -> workbooks/pitwall_race.xlsx
+uv run python src/workbook/build_pitwall.py               # -> src/workbook/Pitwall.xlsx (commit it; Setup installs it)
 ```
 
 No Python test runner, linter, or formatter yet. If you add one, wire it through `uv run` and record it here. Python is pinned to 3.12 (`.python-version`); `pyproject.toml` requires `>=3.11`.
@@ -42,8 +42,8 @@ No Python test runner, linter, or formatter yet. If you add one, wire it through
 
 ## Layout
 
-- `src/windows/HHTiming.JournalPlugin/` — producer; `Pitwall.Addin/` — consumer (`Functions.cs` lists every `PW.*`); `Shared/BridgePaths.cs` — linked into both; `tests/Pitwall.Tests/` — xUnit tests that link the pure source files; `tools/` — installer + simulator.
-- `src/workbook/` — openpyxl generator for the strategy workbook. Output and the strategist's own workbook live in `workbooks/`, which is gitignored and must stay that way.
+- `src/windows/HHTiming.JournalPlugin/` — producer; `Pitwall.Addin/` — consumer (`Functions.cs` lists every `PW.*`); `Shared/BridgePaths.cs` — linked into both; `tests/Pitwall.Tests/` — xUnit tests that link the pure source files; `tools/` — installer, race-day launcher (`Start-Pitwall.ps1`, the "Pitwall" Desktop icon), simulator.
+- `src/workbook/` — `build_pitwall.py` generates `Pitwall.xlsx` (GT + GS tabs, hidden Config). The generated file is committed because Setup installs it on machines without Python; regenerate and commit both together. In workbook XML the add-in functions need the `_xll.` prefix (`_xll.PW.Live`); typed in Excel or set via COM they're plain `PW.Live`. `archive/` holds the v1 prototype. The strategist's own workbook lives in `workbooks/`, which is gitignored and must stay that way.
 - `src/imsa_scraper/` — scraper + aggregator (not declared as a package in `pyproject.toml`; run with `PYTHONPATH=src`).
 - `src/app/` — single-page Streamlit dashboard (`streamlit_app.py`); cached loaders live in `core/data.py` (no PYTHONPATH needed — `streamlit run` adds the script dir to `sys.path`). On first run it mirrors `laps.csv` into a column-pruned `data/cache/laps.parquet` and serves per-event slices from it with filter pushdown.
 - `data/` (gitignored) — `data/raw/Results/<season>/<event>/<championship>/<session>/` is the gzipped mirror. Quirks: semicolon-delimited CSVs with BOM, status variants (Amended/Official/Provisional/Unofficial), naming drift across seasons, long races split into `Hour N` subdirs (per-hour time cards are cumulative).

@@ -34,7 +34,9 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 | Channels config | `…/channels.jsonc` | Phase-1 property names **confirmed & corrected** against real discovery logs (3 of 5 guesses were wrong). |
 | Add-in (consumer) | `src/windows/Pitwall.Addin/` | Done & live. `PW.Live/Status/Age/Diag`. Stale-clear on session change. |
 | Journal housekeeping | `…/JournalHousekeeping.cs` | Done. Runs once at plugin startup on a background thread: prunes empty session folders, gzips finalized `journal.csv`→`.csv.gz` (~10x), caps to newest 60 sessions. Best-effort, never touches the live journal or blocks HH. |
-| Installer | `src/windows/tools/Install-Pitwall.{ps1,cmd}` | Done. Bitness detect, stable-home copy, registry register, env var, winget runtime fallback, `-Uninstall`. |
+| Installer | `src/windows/tools/Install-Pitwall.{ps1,cmd}` | Done. Bitness detect, stable-home copy, registry register, env var, winget runtime fallback, installs the race workbook (archives the old copy when a new version ships), Desktop icons, `-Uninstall`. |
+| Race-day launcher | `src/windows/tools/Start-Pitwall.ps1` ("Pitwall" Desktop icon) | Done 2026-12-02. Hidden window: checks add-in file + registration + `DOTNET_ROLL_FORWARD`, repairs from the last build if needed, creates `Documents\Pitwall\Pitwall.xlsx` if missing, opens it. Errors shown in a message box; log at `Documents\Pitwall\launcher.log`. |
+| Race workbook | `src/workbook/build_pitwall.py` → `src/workbook/Pitwall.xlsx` | Bare minimum (R0), 2026-12-02. GT + GS tabs (feed, clock, flag, lap, last lap, average pace, laps this stint; GT energy + source), hidden Config. Verified against a real HH session journal. v1 prototype archived in `src/workbook/archive/`. |
 | Test harness | `src/windows/tools/Simulate-Journal.ps1` | Done & verified. `-RollAfter`, `-NoHeartbeat`. |
 | Unit tests | `src/windows/tests/Pitwall.Tests/` | 50 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, the `Series` windowed reducers, `PitModel` and `EnergySource`. |
 | Analytics (`PW.Stat`) | `Pitwall.Addin/Series.cs` + `JournalReader` history | Done. Bounded per-channel numeric history feeds pure windowed reducers (mean/median/min/max/range/std/var/slope/delta/count/sum). One worksheet fn `PW.Stat(car, channel, stat, [window])`; cross-car analytics compose in the sheet. |
@@ -45,7 +47,7 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 - **Add-in installed:** `Documents\Pitwall\Addin\Pitwall.Addin.xll` (registered in Excel `OPEN`; auto-loads for all workbooks, no checkbox).
 - **Env var:** `DOTNET_ROLL_FORWARD=Major` (User) — set. Required because ExcelDna is net6-based and this box has only .NET 3.1 + 10. See `Pitwall.Addin/README.md` "Runtime requirement".
 - **Deployed plugin:** `Documents\HH Timing\Plugins\JournalBridge\` — **current** (rebuilt 2026-06-29): has the `Assembly.Location` fix, the corrected `channels.jsonc`, and the session-roll seam. The stale `channels.json` leftover has been deleted.
-- **Installed add-in is the uncompressed diagnostic build** (functionally identical); a normal shortcut run will refresh it to the standard compressed `.xll`.
+- **Desktop icons:** "Pitwall" (launcher) and "Pitwall Setup" (installer). Workbook installed at `Documents\Pitwall\Pitwall.xlsx` (template copy in `Documents\Pitwall\Template\`).
 
 ## How to deploy / run
 ```
@@ -62,6 +64,18 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 # Uninstall (removes registration + env var):
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
+
+## Resolved 2026-12-02
+- **One-click Pitwall icon + bare-minimum two-tab workbook (R0).** Tested end to end: icon → setup
+  check → workbook opens → live cells fill from a real HH session journal (car 96: lap, pace,
+  stint laps, EST energy).
+- **`time_remaining` comes in two forms.** July journals carry clock text (`02:00:00`); the
+  2026-12-02 session carries seconds (`21594`). The add-in passes both through as text; the
+  workbook's clock formula handles both (no colon → seconds). The archived v1 prototype assumed
+  seconds only.
+- **`stint_lap` goes stale mid-stint.** HH's `InOutLapUIUpdateMessage.StintLapNumber` only updates
+  on in/out laps (it read 1 while the car was 14 laps in). Laps this stint = `lap −
+  stint_start_lap + 1`, the same rule the energy model uses.
 
 ## Resolved 2026-12-01
 - **Why no energy in replays — confirmed at the data level.** Decoded all five local `.hhreplay`
