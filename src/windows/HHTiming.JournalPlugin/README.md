@@ -8,7 +8,7 @@ live message and appends it to `journal.csv`.
 |---|---|
 | `PluginInfo.json` | HH's load manifest (`EntryDll`, `TargetVersionNumber`). |
 | `JournalPluginEntry.cs` | `IHHTimingPlugin` entry point. Hands HH one background control; everything else is empty. |
-| `JournalWriter.cs` | `IUIUpdateControl`. Receives messages, maps them via `channels.json`, queues rows. |
+| `JournalWriter.cs` | `IUIUpdateControl`. Receives messages, maps them via `channels.jsonc`, queues rows. |
 | `ChannelMap.cs` | Loads `channels.jsonc`; reads message properties by name (reflection). |
 | `JournalAppender.cs` | Owns `journal.csv`: buffered 1 s flush, heartbeat, error log, discovery log. |
 | `channels.jsonc` | **The thing you edit.** What to capture. No recompile to change. |

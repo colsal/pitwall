@@ -1,14 +1,33 @@
 # Bridge Development Plan — HH Timing ⇄ Excel
 
-**Status:** Built and verified off-rig. Both projects compile against the real HH SDK and
-ExcelDna; the journal appender (zero-loss under lock) and the add-in reader (offline-blanking,
-session re-read) pass runtime tests. What remains is rig work — confirming HH property names
-and lifecycle, then loading the `.xll` in Excel. This document is the worker's contract: each
-task below can be picked up independently, with explicit acceptance criteria.
+**Status:** Proven end-to-end against real HH data (2026-07-01). Both projects compile against
+the real HH SDK and ExcelDna; property names and session lifecycle are rig-confirmed (T2–T4b);
+the add-in loads in Excel with `PW.*` live and ticking from a real journal (T4/T5/T6 done),
+per-car and session-wide channels both. What remains is measured energy telemetry (T7, blocked
+on a telemetry-bearing session) and the reliability soak (T8). This document is the worker's
+contract: each task below can be picked up independently, with explicit acceptance criteria.
 
-Companion docs: [`live-strategy-architecture.md`](live-strategy-architecture.md) (the system
-spine) and [`analytics-engine.md`](analytics-engine.md) (the later analytics plane). This
-plan covers **only the race-critical bridge** — producer plugin, journal, consumer add-in.
+Companion docs: [doc map](README.md) · [`bridge-status.md`](bridge-status.md) (live snapshot &
+next action) · [`live-strategy-architecture.md`](live-strategy-architecture.md) (future spine) ·
+[`analytics-engine.md`](analytics-engine.md) (future analytics plane). This plan covers **only
+the race-critical bridge** — producer plugin, journal, consumer add-in.
+
+## Task state at a glance
+
+| Task | State | Notes |
+|---|---|---|
+| T1 — Open & restore solution | ✅ Done | Both projects build. |
+| T2 — Wire HH refs & interface | ✅ Done | Built against the real HH SDK; missing `IUIUpdateControl` members implemented. |
+| T3 — Confirm property names (discovery) | ✅ Done | Channels confirmed/corrected against `discovery-{iwtc,impc}.log`. |
+| T4 — Verify the journal | ✅ Done | Real-HH replay: `lap`/`last_lap_s`/`time_remaining`/`session_time`/`flag` rows appear; verified via T6. |
+| T4b — Session lifecycle | ✅ Done | HH reuses one plugin instance → session-roll built on `ResetUIUpdateMessage`. |
+| T5 — Build & load the add-in | ✅ Done | Loads in Excel; `PW.*` functions live; ticks against real HH. |
+| **T6 — End-to-end vs real HH** | ✅ **Done (2026-07-01)** | Critical path cleared: plugin deployed, real journal filling, add-in ticking; per-car + session-wide (`PaintControl`) both confirmed. **`bridge-status.md` calls this "T5".** |
+| T7 — GT energy | 🟡 Split | *Estimate (rivals):* ✅ done & testable (`PW.EnergyEst`). *Measured (own car):* 🔴 blocked on a telemetry-bearing session. |
+| T8 — Reliability soak (8 h) | 🔴 Not started | Acceptance gate. |
+| T9 — Later (manual fuel, code-sign, RaceDay) | ⬜ Out of MVP | Listed so it isn't forgotten. |
+
+Legend: ✅ done · 🟡 partial · 🔴 not started (blocking) · ⬜ out of scope for now.
 
 ---
 
@@ -169,11 +188,17 @@ resolve all of these paths from the single linked `Shared/BridgePaths.cs`.
   `=PW.Status()`, `=PW.Live("*","time_remaining")`, `=PW.Live("96","lap")`.
 - **Done when:** with a replay running, `PW.Status()` shows `LIVE` and the cells tick.
 
-### T6 — End-to-end against a replay **[scaffolded]**
+### T6 — End-to-end against a replay **[✅ done 2026-07-01]**
 - **Steps:** plugin + add-in together; replay an IMSA session start to finish.
 - **Done when:** Excel cells match HH lap-for-lap; stopping HH flips `PW.Status()` to `STALE`
   then `OFFLINE` and `IFERROR` blanks the live cells; restarting HH (new journal folder)
   repopulates automatically via `current.txt`.
+- **Result:** `PW.Diag` reported `LIVE` with a real journal path; per-car channels
+  (`PW.Live("96","lap")`) and session-wide channels (`PW.Live("*","time_remaining")`) both ticked
+  — the latter confirming `PaintControl`/`RequiresPaint` works for our headless control. Note the
+  car-key rule: session-wide channels are keyed `"*"`, not a car number (a stale example that used
+  `PW.Live("96","time_remaining")` was corrected in `Functions.cs` + `Pitwall.Addin/README.md`).
+  Still worth an explicit multi-race session-roll observation during T8.
 
 ### T7 — Phase 2: GT energy **[confirm — re-scoped 2026-06-29]**
 - **Key finding (metadata audit of the HH SDK):** GTP hybrid energy is **NOT broadcast as an

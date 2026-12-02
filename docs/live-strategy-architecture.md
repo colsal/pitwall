@@ -1,5 +1,12 @@
 # Live Race Strategy Platform — Architecture & Plan (v4)
 
+> ⚠️ **FUTURE / ASPIRATIONAL — vision, not current state.** This is the full-platform target
+> (planes, `RaceDay.exe`, cloud seam, workstreams W0–W8). Most of it is **unbuilt**. What
+> actually runs today is the Phase-1 bridge — see [`bridge-status.md`](bridge-status.md) and
+> the [doc map](README.md). Names here predate the code (`HHJournal`→`HHTiming.JournalPlugin`,
+> `pitwall.xll`→`Pitwall.Addin`); see the doc map's naming table. Keep for direction; don't
+> trust it for what exists.
+
 **Status:** Plan only — nothing implemented yet. Target platform is Windows (move pending).
 **Scope:** (1) A bulletproof live bridge from HH Timing into the strategist's fuel/strategy
 workbook. (2) **pitwall** — a decision-support suite (hazards, sims, intervals,

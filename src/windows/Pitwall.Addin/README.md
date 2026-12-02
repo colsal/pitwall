@@ -14,11 +14,58 @@ pushes live values into Excel cells. **Read-only** - it never writes to the work
 
 ## Worksheet functions
 ```
-=IFERROR(PW.Live("96","time_remaining"),"")   ' live value, blanks if feed is down
+=IFERROR(PW.Live("96","lap"),"")               ' per-car spot value, blanks if feed is down
+=IFERROR(PW.Live("*","time_remaining"),"")     ' session-wide value (see car-key note)
+=IFERROR(PW.Stat("96","last_lap_s","mean",5),"")   ' windowed statistic (rolling 5-lap pace)
 =PW.Status()                                   ' "LIVE" / "STALE" / "OFFLINE"
 =PW.Age()                                      ' seconds since last update
 =PW.Diag()                                     ' one-cell self-check (version | status | journal path)
 ```
+**`PW.Stat(car, channel, stat, [window])`** is the windowed-analytics primitive. `stat` is one
+of `last first mean median min max range std var slope delta count sum`; `window` = number of
+most-recent samples (blank = all retained, capped per channel). It reads a bounded per-channel
+history the reader keeps for **numeric** channels only (flags/clock strings never accumulate).
+Cross-car analytics (World A) compose in the sheet, and degrade correctly if either side is missing:
+```
+=IFERROR(PW.Stat("96","last_lap_s","mean",5) - PW.Stat("12","last_lap_s","mean",5), "")  ' rolling pace gap
+=IFERROR(PW.Stat("96","last_lap_s","slope",8), "")   ' degradation trend  (+ = slowing)
+=IFERROR(PW.Stat("96","last_lap_s","std",10),  "")   ' pace consistency
+```
+Blanks (`#N/A`) when offline or the window is too short; returns `#VALUE!` for an unknown `stat`
+name (a typo), so a mistyped statistic surfaces instead of silently blanking.
+
+### Energy & pit window
+Two energy pictures, kept deliberately distinct:
+- **Measured** (own car via telemetry, or the simulator in a dry run): the raw
+  `energy_remaining_mj` channel, read live with `PW.Live("96","energy_remaining_mj")`.
+- **Modelled** (rivals, no telemetry): `PW.EnergyEst` estimates stint energy from lap counts.
+
+**Best-available, with a provenance flag.** `PW.Energy` shows real HH telemetry when it's flowing
+and the estimate otherwise, switching seamlessly the moment telemetry connects; `PW.EnergySource`
+is the badge that says which you're looking at. Both share one resolver, so they always agree:
+```
+=IFERROR(PW.Energy("96", $B$1, $B$2), "")        ' MJ left  (B1=MJ/lap, B2=MJ/stint); field "pct" too
+=IFERROR(PW.EnergySource("96"), "")              ' "HH" (telemetry) | "EST" (estimate) | "NONE"
+```
+"HH" means a *fresh* `energy_remaining_mj` reading exists (present **and** recent) - if telemetry
+drops out, the flag reverts to "EST" and the value falls back to the model rather than freezing.
+Use `PW.EnergyEst` when you always want the model (a rival); use `PW.Energy` for "the real thing if
+we have it". Rehearse the swap with the simulator's `-TelemetryAfter` switch.
+
+From *measured* energy, forecast the pit window:
+```
+=IFERROR(PW.EnergyLaps("96", $B$1), "")        ' laps of running left  (B1 = MJ per lap)
+=IFERROR(PW.PitBy("96", $B$1), "")             ' the lap the car must pit by (e.g. 47)
+=IFERROR(PW.PitBy("96", $B$1, 40), "")         ' keep 40 MJ in reserve
+```
+`burnPerLap` can be a live figure, not just a BoP constant — feed it a rolling per-lap rate once
+telemetry provides consumption: `PW.EnergyLaps("96", PW.Stat("96","energy_consumed_last_lap_mj","mean",5))`.
+`PW.PitBy` = laps completed + whole laps of runway (a partial lap floors down). Both blank (`#N/A`)
+when offline or the car has no measured energy yet.
+**Car key:** the first arg is a car number for per-car channels (`lap`, `last_lap_s`,
+`power_mode`, `stint_start_lap`, `stint_lap`) but `"*"` for session-wide channels
+(`time_remaining`, `session_time`, `flag`) - those are one-per-session, not per-car, so
+`PW.Live("96","time_remaining")` returns `#N/A` by design. Match the key to the channel.
 `PW.Diag()` is the support tool: if it shows `#NAME?` the add-in isn't loaded at all; if
 it returns text, the add-in is healthy and the text says whether a feed is reaching it.
 

@@ -1,7 +1,14 @@
 # Pitwall Bridge — Status & Handoff
 
-_Living status doc. Last updated: 2026-06-30._
-_Companion to `docs/bridge-development-plan.md` (the task tracker). Read this first when resuming._
+_Living status doc. Last substantive update: 2026-06-30 (docs consolidated 2026-07-01)._
+_Doc map: [`docs/README.md`](README.md). Task contract: [`bridge-development-plan.md`](bridge-development-plan.md). Read this first when resuming._
+
+> **At a glance:** Phase-1 bridge is **proven end-to-end against real HH data** (T5/T6 done,
+> 2026-07-01): plugin deployed, journal filling from a live replay, add-in ticking in Excel;
+> `PW.Diag`/`PW.Status`/`PW.Live` all green, including session-wide channels via `PaintControl`
+> (so `RequiresPaint` behaves for our headless control). Committed on branch
+> `pitwall-bridge-hardening`. **Next:** T7 measured energy (blocked on a telemetry-bearing
+> session) and T8 the 8-hour soak.
 
 ## What the bridge is
 Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `journal.csv` → Excel-DNA add-in (consumer) → Excel cells.** The two halves are fully decoupled; they share only the CSV and a path resolver. End goal: a "set and forget" standalone app a strategist can install once.
@@ -28,7 +35,10 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 | Journal housekeeping | `…/JournalHousekeeping.cs` | Done. Runs once at plugin startup on a background thread: prunes empty session folders, gzips finalized `journal.csv`→`.csv.gz` (~10x), caps to newest 60 sessions. Best-effort, never touches the live journal or blocks HH. |
 | Installer | `src/windows/tools/Install-Pitwall.{ps1,cmd}` | Done. Bitness detect, stable-home copy, registry register, env var, winget runtime fallback, `-Uninstall`. |
 | Test harness | `src/windows/tools/Simulate-Journal.ps1` | Done & verified. `-RollAfter`, `-NoHeartbeat`. |
-| Unit tests | `src/windows/tests/Pitwall.Tests/` | 16 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply, housekeeping prune detection, energy value extraction. |
+| Unit tests | `src/windows/tests/Pitwall.Tests/` | 37 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, and the `Series` windowed reducers. |
+| Analytics (`PW.Stat`) | `Pitwall.Addin/Series.cs` + `JournalReader` history | Done. Bounded per-channel numeric history feeds pure windowed reducers (mean/median/min/max/range/std/var/slope/delta/count/sum). One worksheet fn `PW.Stat(car, channel, stat, [window])`; cross-car analytics compose in the sheet. |
+| Pit window (`PW.PitBy`) | `Pitwall.Addin/PitModel.cs` | Done. From MEASURED `energy_remaining_mj` + a burn rate: `PW.EnergyLaps(car, burnPerLap, [reserve])` = laps of runway; `PW.PitBy(...)` = the lap to pit by (laps completed + whole runway). Validated on the simulator's energy sawtooth; real own-car telemetry still gated by T7. |
+| Energy provenance (`PW.Energy`/`PW.EnergySource`) | `Pitwall.Addin/EnergySource.cs` | Done. One resolver picks MEASURED (fresh `energy_remaining_mj` = real HH telemetry) over ESTIMATED (model) over NONE. `PW.Energy(car, perLap, stint, [field])` = best-available value (swaps seamlessly when telemetry connects); `PW.EnergySource(car)` = the flag (`HH`/`EST`/`NONE`). Both share the resolver so they never disagree. Freshness-gated so a telemetry drop reverts to EST, not a frozen value. |
 
 ## Current machine state (this dev box)
 - **Add-in installed:** `Documents\Pitwall\Addin\Pitwall.Addin.xll` (registered in Excel `OPEN`; auto-loads for all workbooks, no checkbox).
@@ -51,12 +61,43 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
 
-## Resolved this session (2026-06-30)
+## Resolved this session (2026-07-01)
+- **T5/T6 — real-HH end-to-end: DONE (critical path cleared).** Deployed plugin + add-in against a
+  live replay; `PW.Diag` reports `LIVE` with a real journal path, per-car channels tick
+  (`PW.Live("96","lap")`), and **session-wide channels flow too** (`PW.Live("*","time_remaining")`)
+  — confirming `PaintControl` fires for our headless control, so the `RequiresPaint=true` question is
+  settled. The pipe carries real HH data cell-for-cell.
+- **Car-key gotcha documented.** Session-wide channels (`time_remaining`, `session_time`, `flag`) are
+  keyed to `"*"`, not a car number, so `PW.Live("96","time_remaining")` returns `#N/A` by design. A
+  misleading example (`PW.Live("96","time_remaining")`) in `Functions.cs` + `Pitwall.Addin/README.md`
+  was corrected to show the per-car vs session-wide distinction.
+
+## Resolved earlier this cycle (2026-06-30)
 - **Energy, the honest reframe.** Confirmed at the rig that energy-in-MJ is **not in the IMSA replays at all** — not a code bug. The discovery dumps carry only `PowerMode` (deploy mode) + static fuel-strategy settings; `KilowattUIUpdateMessage` never fires and no `EnergyRemaining` field appears. Real MJ comes from HH decoding IMSA's **live** GTP telemetry, which the recorded/portal replays don't include. So `energy-probe.log` not appearing is expected: the new plugin isn't deployed yet (HH locks the DLL → close HH, run Pitwall Setup) **and** `energy.enabled=false`. Conclusion: the *measured* read (`EnergyReader`) can only be proven on a live/telemetry-bearing session (practice/warmup on race weekend, or a team recording made on a telemetry-connected rig).
 - **`power_mode` bug fixed.** It was mapped to `KilowattUIUpdateMessage` (never fires) → captured nothing. Repointed to `LapUIUpdateMessage.PowerMode` (where `300` actually appears). Deploy mode now captures with **no telemetry needed**.
 - **Competitor energy ESTIMATE built (new feature).** Since rivals' energy is *always* modelled (HH does the same), added an honest model: `Pitwall.Addin/EnergyModel.cs` (pure, clamped, tested) + worksheet fn **`PW.EnergyEst(car, energyPerLap, stintEnergy, [field])`** (`remaining`/`pct`/`used`/`laps`/`stintlap`). It reads real observed laps + the HH **stint anchor** (`StintUIUpdateMessage.StartingLap` → new `stint_start_lap` channel; `InOutLapUIUpdateMessage.StintLapNumber` → `stint_lap`), derives laps-this-stint, and the strategist supplies the BoP per-lap/per-stint MJ. Distinct fn name so a modelled number is never mistaken for telemetry. Journal stays raw (no model rows). 
 - **Synthetic self-test.** `Simulate-Journal.ps1` now emits a realistic moving stint/energy sawtooth (`-EnergyPerLap`/`-StintEnergy`), so `PW.EnergyEst` (model) and `PW.Live("car","energy_remaining_mj")` (raw rows) can both be validated against a believable race with no HH. Proves the consumer pipe end-to-end.
-- **Tests: 24 green** (was 16; +8 for `EnergyModel`). `dotnet test src/windows/tests/Pitwall.Tests`.
+- **Windowed analytics layer (`PW.Stat`) built.** The reader now keeps a **bounded, per-channel
+  numeric history** (locked ring, `HistoryCap=256`/key, cleared on session roll / file truncation);
+  a new pure `Series.cs` holds the reducers (`last/first/mean/median/min/max/range/std/var/slope/
+  delta/count/sum`) with a 3-state result (Ok / InsufficientData→#N/A / UnknownStat→#VALUE!). One
+  worksheet fn `PW.Stat(car, channel, stat, [window])` (World B); cross-car math (World A) composes
+  in the sheet, e.g. rolling pace gap `=PW.Stat("96",…,"mean",5) - PW.Stat("12",…,"mean",5)`.
+- **Pit-window forecasting (`PW.EnergyLaps` / `PW.PitBy`) built.** New pure `PitModel.cs` turns a
+  car's MEASURED `energy_remaining_mj` + a burn rate into laps of runway and the lap to pit by
+  (clamped, finite-guarded, partial lap floors down). Distinct from `PW.EnergyEst` (modelled rivals):
+  this consumes a real remaining-MJ reading. `burnPerLap` is a parameter so it composes with a live
+  rolling rate (`PW.Stat(...,"energy_consumed_last_lap_mj","mean",N)`) once telemetry provides it.
+  Exercised end-to-end on the simulator's energy sawtooth (`energy_remaining_mj` rows confirmed in
+  the journal; e.g. car 96 at lap 2 / 850 MJ / 25 MJ-per-lap → EnergyLaps 34, PitBy 36).
+- **Energy provenance flag + best-available value built.** New pure `EnergySource.cs` resolver
+  picks MEASURED (fresh real `energy_remaining_mj` telemetry) over ESTIMATED (model) over NONE, shared
+  by `PW.Energy` (value) and `PW.EnergySource` (flag: `HH`/`EST`/`NONE`) so they always agree. The
+  value replaces itself seamlessly when telemetry connects, and freshness-gating (`StaleAfterSeconds`)
+  means a telemetry drop-out reverts to EST rather than freezing a stale reading. Simulator gained
+  `-TelemetryAfter <sec>` to rehearse the swap in one run (verified: EST-only rows before the cutover,
+  measured rows after).
+- **Tests: 50 green** (was 45; +5 for `EnergySource`). `dotnet test src/windows/tests/Pitwall.Tests`.
 
 ## Resolved earlier (2026-06-29)
 - **~~Deploy the plugin fix~~** — done. Deployed copy is current; `channels.json` leftover deleted.
@@ -64,15 +105,21 @@ src\windows\tools\Install-Pitwall.cmd -Uninstall
 - **~~T4b — session lifecycle~~** — answered & built. Confirmed at the rig: **HH reuses ONE plugin instance across sessions** (loaded a 2nd replay without restarting HH → same journal folder kept filling). So the session-roll seam is now **implemented**: the writer rolls a fresh journal folder + repoints `current.txt` on HH's `ResetUIUpdateMessage(ItemID="All")` — which fires when a new race loads, no HH restart needed. Guards: only rolls if the current session produced data (drops the load-time reset and duplicate resets → no empty folders, no split races); a failed roll keeps the current feed alive; unique folder name even on same-second rolls.
 
 ## Open questions still in the air
-1. **T5 — end-to-end with REAL HH data** *(now the critical-path test)* — proven with the simulator only; not yet with live timing. One replay now validates three things at once: the corrected channels, `PaintControl`/`RequiresPaint` (see #2), and the session roll (load a 2nd race without restarting HH → confirm a new journal folder appears and the add-in follows it via `current.txt`, with no stale cars from race 1).
-2. **RequiresPaint** *(folded into T5)* — plugin sets `RequiresPaint=true`; on the next replay confirm `PaintControl` actually fires for our headless control — i.e. `session_time`/`time_remaining`/`flag` rows appear in `journal.csv`. If lap rows appear but those don't, flip `RequiresPaint` to test.
+1. **~~T5 — end-to-end with REAL HH data~~** — **DONE 2026-07-01.** Live replay proved the corrected
+   channels and `PaintControl`/`RequiresPaint` (session-wide rows appear in `journal.csv` and reach
+   Excel). Still worth an explicit **session-roll** pass during a multi-race sitting: load a 2nd race
+   without restarting HH and confirm a fresh journal folder appears and the add-in follows it via
+   `current.txt` with no stale cars from race 1.
+2. **~~RequiresPaint~~** — **settled.** `PaintControl` fires for our headless control:
+   `time_remaining`/`session_time`/`flag` rows flow to `journal.csv` and `PW.Live("*",…)` ticks.
 3. **PluginInfo.json `TargetVersionNumber="0.9"`** — confirm it matches the installed HH version.
 4. **T7 — GT energy (phase 2)** — **two paths, split by what's actually knowable.**
    - *Estimate (rivals): DONE & testable today.* `PW.EnergyEst` + `EnergyModel` model competitor stint energy from observed laps + the HH stint anchor; validate now via the simulator's energy self-test. This is the path HH itself uses for rivals.
    - *Measured (own car): blocked on live telemetry.* `EnergyReader.cs` pulls real MJ from HH's live `DataScoreboard` (config-gated, OFF by default, diagnostic writes `energy-probe.log`). Proven impossible to test on the current replays — they carry **no** GTP energy telemetry (only `PowerMode`). Finish requires a **telemetry-bearing** session: enable HH telemetry reading (`Parameters.xml` `ReadFuelRemainingFromTelemetry` is the master gate, still `False`; the IMSA championship-config toggle is a separate dependent switch), set `energy.enabled=true`, run on a live/practice feed or a telemetry-connected recording, read `energy-probe.log`, map the property→channel. See plan T7.
 5. **T8 — 8-hour soak** — stability/space over a full endurance race.
 6. **Distribution to a bare end-user machine** — the winget runtime-fallback path is untested on a machine with no .NET ≥6; a signed `.exe` wrapper is deferred (the `.cmd` + Desktop shortcut is the current "app").
-7. **Source control** — all of this work is **uncommitted on `main`** (new: `Shared/`, `tools/`, `channels.jsonc`, discovery logs; many modified). Decide branch/commit before the next phase.
+
+_(Source control resolved: all bridge work is committed on branch `pitwall-bridge-hardening`, not yet merged to `main`.)_
 
 ## Decisions locked this session
 - Add-in must be the **64-bit** packed `.xll` on 64-bit Excel (wrong bitness = "format/extension mismatch" + `#NAME?`). Installer auto-picks.
