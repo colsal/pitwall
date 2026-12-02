@@ -35,6 +35,14 @@
   against a believable race WITHOUT HH or live telemetry. Match them to your
   BoP sheet to rehearse the real event.
 
+.PARAMETER TelemetryAfter
+  Seconds before MEASURED energy rows (energy_remaining_mj / _pct) start being written -
+  i.e. when "telemetry connects". Before this, only the estimate inputs flow, so
+  PW.EnergySource reads "EST" and PW.Energy shows the model; at/after it the measured rows
+  flow and PW.Energy switches to them (PW.EnergySource -> "HH"), rehearsing the seamless swap.
+  Default 0 = telemetry from the start (measured all along, like a telemetry-ON feed).
+  Set it LARGER than -Seconds to simulate a pure no-telemetry replay (estimate only, forever).
+
 .EXAMPLE
   pwsh -File Simulate-Journal.ps1
 .EXAMPLE
@@ -50,7 +58,8 @@ param(
   [int]      $RollAfter = 0,
   [switch]   $NoHeartbeat,
   [double]   $EnergyPerLap = 25,
-  [double]   $StintEnergy = 900
+  [double]   $StintEnergy = 900,
+  [int]      $TelemetryAfter = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -136,8 +145,13 @@ for ($t = 0; $t -lt $Seconds; $t++) {
     $used   = [Math]::Min($stintLap * $EnergyPerLap, $StintEnergy)
     $remain = $StintEnergy - $used
     Write-Row $journal $c 'stint_start_lap'    $stintStart[$c]
-    Write-Row $journal $c 'energy_remaining_mj'  ('{0:0.0}'  -f $remain)
-    Write-Row $journal $c 'energy_remaining_pct' ('{0:0.000}' -f ($remain / $StintEnergy))
+    # MEASURED energy telemetry. Absent on a no-telemetry replay (PW.EnergySource -> "EST",
+    # PW.Energy shows the model); once it flows PW.Energy switches to it (-> "HH").
+    # -TelemetryAfter gates when it "connects" so a dry run can rehearse that seamless swap.
+    if ($t -ge $TelemetryAfter) {
+      Write-Row $journal $c 'energy_remaining_mj'  ('{0:0.0}'  -f $remain)
+      Write-Row $journal $c 'energy_remaining_pct' ('{0:0.000}' -f ($remain / $StintEnergy))
+    }
     Write-Row $journal $c 'power_mode' 300
   }
 

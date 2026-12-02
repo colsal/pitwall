@@ -29,6 +29,9 @@
     <Compile Include="..\..\Pitwall.Addin\JournalReader.cs"           Link="src\JournalReader.cs" />
     <Compile Include="..\..\Pitwall.Addin\Unsubscriber.cs"            Link="src\Unsubscriber.cs" />
     <Compile Include="..\..\Pitwall.Addin\EnergyModel.cs"             Link="src\EnergyModel.cs" />
+    <Compile Include="..\..\Pitwall.Addin\Series.cs"                  Link="src\Series.cs" />
+    <Compile Include="..\..\Pitwall.Addin\PitModel.cs"               Link="src\PitModel.cs" />
+    <Compile Include="..\..\Pitwall.Addin\EnergySource.cs"           Link="src\EnergySource.cs" />
   </ItemGroup>
 
 </Project>

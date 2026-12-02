@@ -6,9 +6,14 @@ namespace Pitwall.Addin
     /// <summary>
     /// The worksheet functions the strategist's workbook calls. All are RTD/push:
     /// a cell updates itself when a new value arrives - no macros, no polling in the
-    /// sheet. If the add-in or feed is down, wrap in IFERROR to blank the cell:
+    /// sheet. If the add-in or feed is down, wrap in IFERROR to blank the cell.
     ///
-    ///   =IFERROR(PW.Live("96","time_remaining"),"")
+    /// The first arg is the CAR KEY. Per-car channels (lap, last_lap_s, power_mode,
+    /// stint_start_lap, stint_lap) take the car number; SESSION-WIDE channels
+    /// (time_remaining, session_time, flag) are keyed to "*", not a car number:
+    ///
+    ///   =IFERROR(PW.Live("96","lap"),"")             ' per-car:  car number
+    ///   =IFERROR(PW.Live("*","time_remaining"),"")   ' session-wide: "*"
     ///   =PW.Status()    ->  "LIVE" / "STALE" / "OFFLINE"
     ///   =PW.Age()       ->  seconds since the feed last updated
     /// </summary>
@@ -43,6 +48,112 @@ namespace Pitwall.Addin
             string f = field is string s ? s : "remaining";
             return ExcelAsyncUtil.Observe("PW.EnergyEst", new object[] { car, energyPerLap, stintEnergy, f },
                 () => new EnergyEstObservable(reader, car, energyPerLap, stintEnergy, f));
+        }
+
+        /// <summary>
+        /// A car's BEST-AVAILABLE energy remaining: real HH telemetry when it's flowing, otherwise
+        /// the modelled estimate - the value swaps seamlessly the moment telemetry appears. Pair it
+        /// with PW.EnergySource to show which one you're looking at. You supply the BoP numbers the
+        /// estimate needs (and that scale the measured percentage). field: "remaining" (MJ) | "pct".
+        ///
+        ///   =IFERROR(PW.Energy("96", $B$1, $B$2), "")           ' MJ left  (B1=MJ/lap, B2=MJ/stint)
+        ///   =IFERROR(PW.EnergySource("96"), "")                 ' "HH" | "EST" | "NONE"
+        ///
+        /// Use PW.EnergyEst instead when you always want the model (e.g. a rival, even if a stray
+        /// measured value exists); use PW.Energy when you want "the real thing if we have it".
+        /// </summary>
+        [ExcelFunction(Name = "PW.Energy", Description = "Energy remaining - real HH telemetry if flowing, else the estimate")]
+        public static object Energy(string car, double energyPerLap, double stintEnergy,
+            [ExcelArgument(Description = "remaining (MJ) | pct")] object field)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            string f = field is string s ? s : "remaining";
+            return ExcelAsyncUtil.Observe("PW.Energy", new object[] { car, energyPerLap, stintEnergy, f },
+                () => new EnergyObservable(reader, car, energyPerLap, stintEnergy, f));
+        }
+
+        /// <summary>
+        /// Where a car's energy number is coming from: "HH" (real HH telemetry is flowing),
+        /// "EST" (no telemetry - the rough model), or "NONE" (feed down / no data). Tracks PW.Energy
+        /// exactly - if this says HH, PW.Energy returned measured telemetry; if EST, the estimate.
+        ///
+        ///   =IFERROR(PW.EnergySource("96"), "")     ' put next to the PW.Energy cell as a badge
+        /// </summary>
+        [ExcelFunction(Name = "PW.EnergySource", Description = "Energy provenance: HH (telemetry) | EST (estimate) | NONE")]
+        public static object EnergySrc(string car)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return EnergySource.None;
+            return ExcelAsyncUtil.Observe("PW.EnergySource", new object[] { car },
+                () => new EnergySourceObservable(reader, car));
+        }
+
+        /// <summary>
+        /// Laps of running a car has left on its MEASURED energy (the raw energy_remaining_mj
+        /// channel - live telemetry for your own car, or the simulator in a dry run). You supply
+        /// the burn rate; optional reserve (MJ) is energy to keep in hand. The burn rate can be a
+        /// live figure - e.g. a rolling mean of per-lap consumption:
+        ///
+        ///   =IFERROR(PW.EnergyLaps("96", $B$1), "")                                   ' B1 = MJ/lap
+        ///   =IFERROR(PW.EnergyLaps("96", PW.Stat("96","energy_consumed_last_lap_mj","mean",5)), "")
+        ///
+        /// Blanks (#N/A) when offline or the car has no measured energy yet.
+        /// </summary>
+        [ExcelFunction(Name = "PW.EnergyLaps", Description = "Laps of running left from a car's MEASURED energy remaining")]
+        public static object EnergyLaps(string car, double burnPerLap,
+            [ExcelArgument(Description = "reserve MJ to keep in hand (default 0)")] object reserve)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            double res = reserve is double d && d > 0 ? d : 0;
+            return ExcelAsyncUtil.Observe("PW.EnergyLaps", new object[] { car, burnPerLap, res },
+                () => new PitObservable(reader, car, burnPerLap, res, "laps"));
+        }
+
+        /// <summary>
+        /// The lap a car must pit by, projected from its MEASURED energy remaining: laps
+        /// completed now plus the whole laps of runway left (a partial lap floors down). Same
+        /// inputs as PW.EnergyLaps.
+        ///
+        ///   =IFERROR(PW.PitBy("96", $B$1), "")            ' e.g. 47  -> pit by lap 47
+        ///   =IFERROR(PW.PitBy("96", $B$1, 40), "")        ' keep 40 MJ in reserve
+        /// </summary>
+        [ExcelFunction(Name = "PW.PitBy", Description = "Lap a car must pit by, from its MEASURED energy remaining")]
+        public static object PitBy(string car, double burnPerLap,
+            [ExcelArgument(Description = "reserve MJ to keep in hand (default 0)")] object reserve)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            double res = reserve is double d && d > 0 ? d : 0;
+            return ExcelAsyncUtil.Observe("PW.PitBy", new object[] { car, burnPerLap, res },
+                () => new PitObservable(reader, car, burnPerLap, res, "pitby"));
+        }
+
+        /// <summary>
+        /// A windowed STATISTIC over a car+channel's recent history - the World-B primitive.
+        /// stat: last | first | mean | median | min | max | range | std | var | slope | delta |
+        /// count | sum. window = number of most-recent samples (blank = all retained, up to
+        /// JournalReader.HistoryCap). Same car-key rule as PW.Live ("*" for session-wide).
+        /// Compose cross-car (World A) in the sheet - e.g. a rolling pace gap:
+        ///
+        ///   =IFERROR(PW.Stat("96","last_lap_s","mean",5) - PW.Stat("12","last_lap_s","mean",5), "")
+        ///   =IFERROR(PW.Stat("96","last_lap_s","slope",8), "")   ' degradation trend
+        ///   =IFERROR(PW.Stat("96","last_lap_s","std",10), "")    ' pace consistency
+        ///
+        /// Blanks (#N/A) when offline or the window is too short; #VALUE! for an unknown stat.
+        /// Only numeric channels accumulate history (flags/clock strings never will).
+        /// </summary>
+        [ExcelFunction(Name = "PW.Stat", Description = "Windowed statistic over a car+channel's recent history")]
+        public static object Stat(string car, string channel,
+            [ExcelArgument(Description = "last|first|mean|median|min|max|range|std|var|slope|delta|count|sum")] string stat,
+            [ExcelArgument(Description = "window: number of most-recent samples; blank = all retained")] object window)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            int w = window is double d && d >= 1 ? (int)Math.Min(d, JournalReader.HistoryCap) : 0;   // 0 = all
+            return ExcelAsyncUtil.Observe("PW.Stat", new object[] { car, channel, stat, (double)w },
+                () => new StatObservable(reader, car, channel, stat, w));
         }
 
         [ExcelFunction(Name = "PW.Status", Description = "Feed status: LIVE / STALE / OFFLINE")]
