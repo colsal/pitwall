@@ -7,11 +7,43 @@ requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4>=4.15.0",
     "curl-cffi>=0.15.0",
+    "fastapi>=0.165.1",
+    "openpyxl>=3.1.5",
     "pandas>=3.0.3",
     "streamlit>=1.58.0",
+    "uvicorn[standard]>=0.49.0",
 ]
+
+[project.scripts]
+imsa-scrape = "imsa_scraper.scraper:main"
+imsa-aggregate = "imsa_scraper.aggregator:main"
+imsa-api = "imsa_api.__main__:main"
+pitwall-workbook = "pitwall_workbook.build:main"
 
 [dependency-groups]
 dev = [
-    "openpyxl>=3.1.5",
+    "formulas>=1.3.4",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/imsa_scraper", "src/imsa_api", "src/pitwall_workbook"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:anyio", "ignore:.*CallSpec2.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["src/workbook/archive", "src/turner_app"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
