@@ -32,6 +32,7 @@ namespace HHTiming.JournalPlugin
         private readonly Timer _heartbeatTimer;
         private readonly object _flushLock = new object();
         private readonly HashSet<string> _discovered = new HashSet<string>();
+        private readonly Dictionary<string, HashSet<string>> _valueSeen = new Dictionary<string, HashSet<string>>();
 
         // Error log de-dup: record each DISTINCT failure once (so a second, different fault
         // during a long soak is never hidden), but never spam a recurring one. Bounded.
@@ -134,18 +135,39 @@ namespace HHTiming.JournalPlugin
         /// see it, with a sample value. Flip "discovery": true in channels.json, run
         /// a replay, then read discovery.log to find the real type/property names.
         /// </summary>
-        public void LogDiscovery(string type, object message)
+        public void LogDiscovery(string type, object message, string car)
         {
-            lock (_discovered) { if (!_discovered.Add(type)) return; }
+            bool first;
+            lock (_discovered) first = _discovered.Add(type);
             try
             {
+                var lines = new System.Text.StringBuilder();
                 foreach (var p in message.GetType().GetProperties())
                 {
                     object v = null;
                     try { v = p.GetValue(message); } catch { /* ignore unreadable props */ }
-                    File.AppendAllText(_discoveryLog,
-                        type + "\t" + p.Name + "\t" + p.PropertyType.Name + "\t" + v + "\r\n");
+                    if (first)
+                        lines.Append(type + "\t" + p.Name + "\t" + p.PropertyType.Name + "\t" + v + "\r\n");
+
+                    // Many fields are empty early (e.g. energy averages before a lap is done).
+                    // Also record the FIRST non-empty value of each field, and up to 12 distinct
+                    // values of an enum, so the log shows what HH eventually fills in.
+                    if (v == null || p.Name == "ItemID") continue;
+                    string s = Convert.ToString(v, CultureInfo.InvariantCulture);
+                    if (string.IsNullOrEmpty(s) || s == "1.7976931348623157E+308" || s == "-1") continue;
+                    string key = type + "." + p.Name;
+                    bool log;
+                    lock (_discovered)
+                    {
+                        if (!_valueSeen.TryGetValue(key, out HashSet<string> seen))
+                            _valueSeen[key] = seen = new HashSet<string>();
+                        log = seen.Count < (p.PropertyType.IsEnum ? 12 : 1) && seen.Add(s);
+                    }
+                    if (log)
+                        lines.Append("VALUE\t" + type + "\t" + p.Name + "\t" + s + "\tcar=" + car
+                                     + "\t" + DateTime.UtcNow.ToString("HH:mm:ss") + "\r\n");
                 }
+                if (lines.Length > 0) File.AppendAllText(_discoveryLog, lines.ToString());
             }
             catch { /* discovery is a dev aid; never let it matter */ }
         }

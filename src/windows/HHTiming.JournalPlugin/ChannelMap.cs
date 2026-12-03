@@ -14,6 +14,11 @@ namespace HHTiming.JournalPlugin
         public string Property { get; set; }  // property on that class,  e.g. "LapNumber"
         public string Channel { get; set; }   // journal channel we emit, e.g. "lap"
         public bool Enabled { get; set; } = true;
+
+        // Optional filter "Property=Value": capture this row only from messages where that
+        // property reads as that value (e.g. "StintMessageType=CurrentStint", so a resent
+        // past stint never overwrites the current one). Null/empty = every message.
+        public string When { get; set; }
     }
 
     /// <summary>
@@ -72,6 +77,17 @@ namespace HHTiming.JournalPlugin
                 list.Add(def);
             }
             return map;
+        }
+
+        /// <summary>True when the row has no "when" filter, or the message satisfies it.</summary>
+        public static bool Matches(object message, ChannelDef def)
+        {
+            if (string.IsNullOrWhiteSpace(def.When)) return true;
+            int eq = def.When.IndexOf('=');
+            if (eq <= 0) return true;                          // malformed filter -> don't drop data
+            string prop = def.When.Substring(0, eq).Trim();
+            string want = def.When.Substring(eq + 1).Trim();
+            return string.Equals(ReadValue(message, prop), want, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Read a property by name and format it as a journal-safe string.</summary>

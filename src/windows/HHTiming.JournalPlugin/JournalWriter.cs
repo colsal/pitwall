@@ -117,7 +117,7 @@ namespace HHTiming.JournalPlugin
             string type = message.GetType().Name;             // e.g. "LapUIUpdateMessage"
             string carKey = string.IsNullOrEmpty(car) ? "*" : car;
 
-            if (_map.Discovery) _appender.LogDiscovery(type, message);
+            if (_map.Discovery) _appender.LogDiscovery(type, message, carKey);
 
             IReadOnlyList<ChannelDef> defs = _map.For(type);
             if (defs.Count == 0) return;                      // unmapped type -> hot path stays lock-free
@@ -126,6 +126,7 @@ namespace HHTiming.JournalPlugin
             {
                 foreach (ChannelDef def in defs)
                 {
+                    if (!ChannelMap.Matches(message, def)) continue;
                     string value = ChannelMap.ReadValue(message, def.Property);
                     if (value == null) continue;              // property absent -> skip quietly
 

@@ -98,5 +98,25 @@ namespace Pitwall.Tests
             }
             finally { File.Delete(path); }
         }
+    
+        private enum Kind { CurrentStint, PreviousStint }
+        private sealed class StintMsg { public Kind StintMessageType { get; set; } public double? EnergyAtStintStart { get; set; } }
+
+        [Fact]
+        public void When_filter_keeps_only_matching_messages()
+        {
+            var def = new ChannelDef { Type = "StintMsg", Property = "EnergyAtStintStart", Channel = "e", When = "StintMessageType=CurrentStint" };
+            Assert.True(ChannelMap.Matches(new StintMsg { StintMessageType = Kind.CurrentStint }, def));
+            Assert.False(ChannelMap.Matches(new StintMsg { StintMessageType = Kind.PreviousStint }, def));
+            Assert.True(ChannelMap.Matches(new StintMsg(), new ChannelDef { Property = "x" }));            // no filter
+            Assert.True(ChannelMap.Matches(new StintMsg(), new ChannelDef { Property = "x", When = "junk" })); // malformed -> keep
+        }
+
+        [Fact]
+        public void ReadValue_handles_nullable_numbers()
+        {
+            Assert.Null(ChannelMap.ReadValue(new StintMsg(), "EnergyAtStintStart"));
+            Assert.Equal("97.6", ChannelMap.ReadValue(new StintMsg { EnergyAtStintStart = 97.6 }, "EnergyAtStintStart"));
+        }
     }
 }

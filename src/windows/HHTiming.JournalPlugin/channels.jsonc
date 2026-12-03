@@ -29,7 +29,21 @@
     //                     pit/lap estimates and has no TimeRemaining field)
     //   - flag:           "FlagState" -> "TrackStatus" (enum: Green/Yellow/Red)
     { "type": "LapUIUpdateMessage",           "property": "LapNumber",     "channel": "lap",            "enabled": true },
+
+    // ---- LAP STATE (added 2026-12-02) — ORDER MATTERS ---------------------------------
+    // These describe the lap being reported and must stay ABOVE "Laptime": the add-in tags
+    // each lap time / fuel sample that follows with this lap's state, so averages can use
+    // green-flag laps only (no yellow/red laps, no in/out laps). All confirmed present on
+    // LapUIUpdateMessage in discovery-iwtc.log.
+    { "type": "LapUIUpdateMessage",           "property": "TrackStatus",     "channel": "lap_flag",       "enabled": true },
+    { "type": "LapUIUpdateMessage",           "property": "IsInLap",         "channel": "in_lap",         "enabled": true },
+    { "type": "LapUIUpdateMessage",           "property": "IsOutLap",        "channel": "out_lap",        "enabled": true },
+    { "type": "LapUIUpdateMessage",           "property": "PositionInClass", "channel": "class_position", "enabled": true },
+    { "type": "LapUIUpdateMessage",           "property": "DriverName",      "channel": "driver",         "enabled": true },
+
     { "type": "LapUIUpdateMessage",           "property": "Laptime",       "channel": "last_lap_s",     "enabled": true },
+    // Class name per car (e.g. GTD, GTDPRO, GTP, GS) — feeds PW.ClassCar's rival table.
+    { "type": "CarUIUpdateMessage",           "property": "CategoryString", "channel": "class",         "enabled": true },
     { "type": "SessionStatusUIUpdateMessage", "property": "TimeRemaining",  "channel": "time_remaining", "enabled": true },
     { "type": "SessionStatusUIUpdateMessage", "property": "SessionTime",    "channel": "session_time",   "enabled": true },
     { "type": "SessionStatusUIUpdateMessage", "property": "TrackStatus",    "channel": "flag",           "enabled": true },
@@ -48,8 +62,25 @@
     // turns lap minus stint_start_lap into "laps this stint", then models energy from the
     // strategist's BoP numbers. This is how rivals' energy is estimated honestly, exactly
     // as HH does it (their telemetry only measures your own car). No telemetry needed.
-    { "type": "StintUIUpdateMessage",    "property": "StartingLap",    "channel": "stint_start_lap", "enabled": true },
-    { "type": "InOutLapUIUpdateMessage", "property": "StintLapNumber", "channel": "stint_lap",       "enabled": true }
+    // HH resends PAST stints too; "when" keeps only the current stint's message so a
+    // resent old stint can't overwrite today's values.
+    { "type": "StintUIUpdateMessage",    "property": "StartingLap",    "channel": "stint_start_lap", "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "InOutLapUIUpdateMessage", "property": "StintLapNumber", "channel": "stint_lap",       "enabled": true },
+
+    // ---- ENERGY (added 2026-12-02) ---------------------------------------------------
+    // HH decodes IMSA's GT/GTP telemetry feed (energy remaining, % of tank) and publishes
+    // its own per-stint energy maths on StintUIUpdateMessage (HHTiming.Core.Stint
+    // .AccumulateLapEnergy). Units = % of tank. Remaining = energy_stint_start - energy_used_stint.
+    // Confirmed in HH's assemblies; values only fill on a replay/feed that carries telemetry.
+    { "type": "StintUIUpdateMessage", "property": "EnergyAtStintStart",        "channel": "energy_stint_start",    "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "EnergyConsumedInStint",     "channel": "energy_used_stint",     "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "EnergyAveragePerLap",       "channel": "energy_avg_lap",        "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "EnergyAveragePerGreenLap",  "channel": "energy_avg_green_lap",  "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "EnergyAveragePerYellowLap", "channel": "energy_avg_yellow_lap", "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "NumberOfGreenLaps",         "channel": "stint_green_laps",      "enabled": true, "when": "StintMessageType=CurrentStint" },
+
+    // Overall position (class position is above, with the lap state).
+    { "type": "LapUIUpdateMessage",   "property": "Position",                  "channel": "position",              "enabled": true }
   ],
 
   // ---- ENERGY (experimental pull) --------------------------------------------
