@@ -36,6 +36,28 @@ namespace Pitwall.Addin
         private readonly ConcurrentDictionary<string, SampleRing> _history =
             new ConcurrentDictionary<string, SampleRing>();
 
+        // Per-car state of the lap currently being reported, so every numeric sample can be
+        // tagged "green-flag running" or not as it arrives. The plugin writes a lap's
+        // lap_flag / in_lap / out_lap rows BEFORE its lap time (channels.jsonc order), and
+        // only on change, so this state is always the current lap's when a sample lands.
+        // A car with no lap_flag yet falls back to the session flag; with neither, a sample
+        // counts as green (nothing says otherwise).
+        private sealed class LapState { public string Flag; public bool InLap, OutLap; }
+        private readonly ConcurrentDictionary<string, LapState> _lapState =
+            new ConcurrentDictionary<string, LapState>();
+
+        // Derived channel "energy_lap": energy (% of tank) one car burned on one lap, from
+        // the change in HH's cumulative energy_used_stint. HH writes a lap's energy rows
+        // BEFORE that lap's flag / in-out rows, so the burn is held as pending and only
+        // committed (tagged green or not) when the lap's time arrives, after its state.
+        // If a lap time never comes (deduped identical time), the next energy row commits
+        // it instead. A drop in energy_used_stint means a new stint: that lap's burn is the
+        // new total (it's an out-lap, so green-only stats skip it anyway).
+        public const string EnergyLapChannel = "energy_lap";
+        private sealed class LapEnergy { public double? LastUsed; public double Pending; public bool HasPending; }
+        private readonly ConcurrentDictionary<string, LapEnergy> _lapEnergy =
+            new ConcurrentDictionary<string, LapEnergy>();
+
         private Thread _thread;
         private volatile bool _running;
         private string _path;
@@ -87,10 +109,46 @@ namespace Pitwall.Addin
         /// <summary>The most-recent numeric samples for a (car, channel), oldest-&gt;newest.
         /// <paramref name="window"/> &lt;= 0 returns all retained (up to HistoryCap); a larger
         /// window is clamped to what's held. Empty array when nothing numeric has arrived.</summary>
-        public double[] History(string car, string channel, int window)
+        public double[] History(string car, string channel, int window, bool greenOnly = false)
             => _history.TryGetValue(Key(car, channel), out SampleRing ring)
-                ? ring.Snapshot(window)
+                ? ring.Snapshot(window, greenOnly)
                 : Array.Empty<double>();
+
+        /// <summary>The car currently at <paramref name="position"/> in class
+        /// <paramref name="cls"/> (case-insensitive), from each car's latest "class" and
+        /// "class_position" values. If two cars claim the same place (one hasn't crossed the
+        /// line since being passed), the most recently updated wins. Null if none.</summary>
+        public string ClassCarAt(string cls, int position)
+        {
+            string best = null;
+            DateTime bestUtc = DateTime.MinValue;
+            const string suffix = "|class_position";
+            foreach (var kv in _values)
+            {
+                if (!kv.Key.EndsWith(suffix, StringComparison.Ordinal)) continue;
+                if (!int.TryParse(kv.Value.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p)
+                    || p != position) continue;
+                string car = kv.Key.Substring(0, kv.Key.Length - suffix.Length);
+                if (!TryGetByKey(Key(car, "class"), out Cell c)
+                    || !string.Equals(c.Value, cls, StringComparison.OrdinalIgnoreCase)) continue;
+                if (kv.Value.Utc >= bestUtc) { best = car; bestUtc = kv.Value.Utc; }
+            }
+            return best;
+        }
+
+        /// <summary>Is this car's current lap green-flag running (not yellow/red, not an
+        /// in- or out-lap)? See LapState for the fallback rules.</summary>
+        internal bool IsGreenNow(string car)
+        {
+            string flag = null;
+            if (_lapState.TryGetValue(car, out LapState s))
+            {
+                if (s.InLap || s.OutLap) return false;
+                flag = s.Flag;
+            }
+            if (flag == null && TryGetByKey(Key("*", "flag"), out Cell session)) flag = session.Value;
+            return flag == null || string.Equals(flag, "Green", StringComparison.OrdinalIgnoreCase);
+        }
 
         public void Start()
         {
@@ -138,14 +196,14 @@ namespace Pitwall.Addin
 
             // New session (pointer flipped to a new folder): drop the old snapshot so a
             // car from the previous race can't linger as a stale value, then full re-read.
-            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); }
+            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); }
             if (!File.Exists(_path)) return;
 
             using (var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 // File replaced/truncated: re-read from the top. Drop history too so the
                 // ring rebuilds cleanly from the file instead of double-counting rows.
-                if (fs.Length < _offset) { _offset = 0; _history.Clear(); }
+                if (fs.Length < _offset) { _offset = 0; _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); }
                 fs.Seek(_offset, SeekOrigin.Begin);
                 using (var r = new StreamReader(fs))
                 {
@@ -170,12 +228,49 @@ namespace Pitwall.Addin
             string key = Key(car, channel);
             _values[key] = new Cell { Value = value, Utc = DateTime.UtcNow };
 
+            // Lap-state channels tag the samples that follow; they aren't samples themselves.
+            switch (channel)
+            {
+                case "lap_flag": _lapState.GetOrAdd(car, _ => new LapState()).Flag = value; return;
+                case "in_lap":   _lapState.GetOrAdd(car, _ => new LapState()).InLap = IsTrue(value); return;
+                case "out_lap":  _lapState.GetOrAdd(car, _ => new LapState()).OutLap = IsTrue(value); return;
+            }
+
             // Retain numeric samples for windowed stats; skip anything non-numeric or
             // non-finite so the reducers only ever see clean data.
             if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out double num)
                 && !double.IsNaN(num) && !double.IsInfinity(num))
-                _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(num);
+            {
+                _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(num, IsGreenNow(car));
+                if (channel == "energy_used_stint") OnEnergyUsed(car, num);
+                else if (channel == "last_lap_s") CommitLapEnergy(car);
+            }
         }
+
+        private void OnEnergyUsed(string car, double used)
+        {
+            LapEnergy e = _lapEnergy.GetOrAdd(car, _ => new LapEnergy());
+            if (e.HasPending) CommitLapEnergy(car);              // previous lap had no lap time
+            e.Pending = e.LastUsed is double prev && used >= prev ? used - prev : used;
+            e.LastUsed = used;
+            e.HasPending = true;
+        }
+
+        private void CommitLapEnergy(string car)
+        {
+            if (!_lapEnergy.TryGetValue(car, out LapEnergy e) || !e.HasPending) return;
+            e.HasPending = false;
+            string key = Key(car, EnergyLapChannel);
+            _values[key] = new Cell
+            {
+                Value = e.Pending.ToString("R", CultureInfo.InvariantCulture),
+                Utc = DateTime.UtcNow,
+            };
+            _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(e.Pending, IsGreenNow(car));
+        }
+
+        private static bool IsTrue(string v)
+            => string.Equals(v, "True", StringComparison.OrdinalIgnoreCase) || v == "1";
 
         /// <summary>
         /// Find the active journal. The plugin writes a pointer
@@ -224,35 +319,43 @@ namespace Pitwall.Addin
         internal sealed class SampleRing
         {
             private readonly double[] _buf;
+            private readonly bool[] _green;   // was this sample taken on a green-flag lap?
             private readonly object _gate = new object();
             private int _count;   // number of valid entries (<= capacity)
             private int _head;    // index the next Add writes to
 
-            public SampleRing(int capacity) { _buf = new double[capacity]; }
+            public SampleRing(int capacity) { _buf = new double[capacity]; _green = new bool[capacity]; }
 
-            public void Add(double value)
+            public void Add(double value, bool green = true)
             {
                 lock (_gate)
                 {
                     _buf[_head] = value;
+                    _green[_head] = green;
                     _head = (_head + 1) % _buf.Length;
                     if (_count < _buf.Length) _count++;
                 }
             }
 
             /// <summary>Newest <paramref name="window"/> samples, oldest-&gt;newest.
-            /// window &lt;= 0 (or larger than what's retained) returns everything held.</summary>
-            public double[] Snapshot(int window)
+            /// window &lt;= 0 (or larger than what's retained) returns everything held.
+            /// greenOnly skips non-green samples and still returns up to
+            /// <paramref name="window"/> of the newest GREEN ones.</summary>
+            public double[] Snapshot(int window, bool greenOnly = false)
             {
                 lock (_gate)
                 {
-                    int n = window <= 0 ? _count : Math.Min(window, _count);
-                    var outp = new double[n];
-                    int start = (_head - n) % _buf.Length;
-                    if (start < 0) start += _buf.Length;
-                    for (int i = 0; i < n; i++)
-                        outp[i] = _buf[(start + i) % _buf.Length];
-                    return outp;
+                    var newestFirst = new List<double>();
+                    int limit = window <= 0 ? _count : Math.Min(window, _count);
+                    for (int i = 0; i < _count && newestFirst.Count < limit; i++)
+                    {
+                        int idx = (_head - 1 - i) % _buf.Length;
+                        if (idx < 0) idx += _buf.Length;
+                        if (greenOnly && !_green[idx]) continue;
+                        newestFirst.Add(_buf[idx]);
+                    }
+                    newestFirst.Reverse();
+                    return newestFirst.ToArray();
                 }
             }
         }

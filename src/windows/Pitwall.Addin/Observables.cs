@@ -133,14 +133,17 @@ namespace Pitwall.Addin
         private readonly JournalReader _reader;
         private readonly string _car, _channel, _stat;
         private readonly int _window;
+        private readonly bool _greenOnly;
 
-        public StatObservable(JournalReader reader, string car, string channel, string stat, int window)
+        public StatObservable(JournalReader reader, string car, string channel, string stat, int window,
+                              bool greenOnly = false)
         {
             _reader = reader;
             _car = car;
             _channel = channel;
             _stat = stat;
             _window = window;
+            _greenOnly = greenOnly;
         }
 
         public IDisposable Subscribe(IExcelObserver observer)
@@ -162,13 +165,49 @@ namespace Pitwall.Addin
         private object Compute()
         {
             if (_reader.IsOffline) return ExcelError.ExcelErrorNA;
-            double[] xs = _reader.History(_car, _channel, _window);
+            double[] xs = _reader.History(_car, _channel, _window, _greenOnly);
             switch (Series.Reduce(_stat, xs, out double v))
             {
                 case Series.Result.Ok:          return v;
                 case Series.Result.UnknownStat: return ExcelError.ExcelErrorValue;   // typo in the stat name
                 default:                        return ExcelError.ExcelErrorNA;      // not enough data yet
             }
+        }
+    }
+
+    /// <summary>
+    /// Pushes the car number currently at a class position (PW.ClassCar). Emits on change
+    /// only, so a rival-table row re-points itself the moment positions swap. Blanks (#N/A)
+    /// when the feed is OFFLINE or nobody holds that place. Pure read.
+    /// </summary>
+    internal class ClassCarObservable : IExcelObservable
+    {
+        private readonly JournalReader _reader;
+        private readonly string _class;
+        private readonly int _position;
+
+        public ClassCarObservable(JournalReader reader, string cls, int position)
+        {
+            _reader = reader;
+            _class = cls;
+            _position = position;
+        }
+
+        public IDisposable Subscribe(IExcelObserver observer)
+        {
+            object last = null;
+            bool hasLast = false;
+
+            void Push()
+            {
+                object next = _reader.IsOffline ? null : _reader.ClassCarAt(_class, _position);
+                next = next ?? ExcelError.ExcelErrorNA;
+                if (hasLast && Equals(next, last)) return;
+                last = next; hasLast = true;
+                observer.OnNext(next);
+            }
+
+            return _reader.OnTick(Push);
         }
     }
 

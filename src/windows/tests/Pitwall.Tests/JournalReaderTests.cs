@@ -93,5 +93,151 @@ namespace Pitwall.Tests
             Assert.Equal(11, v, 6);
             Assert.False(r.TryGetDouble("96", "missing", out _));
         }
+
+        // ---- green-flag filtering --------------------------------------------------
+
+        // One lap as the plugin writes it: lap state first, then the lap time and fuel.
+        private static void Lap(JournalReader r, string car, string flag, bool inLap, bool outLap,
+                                double lapTime, double fuel)
+        {
+            r.Apply($"1,t,hh,{car},lap_flag,{flag}");
+            r.Apply($"1,t,hh,{car},in_lap,{inLap}");
+            r.Apply($"1,t,hh,{car},out_lap,{outLap}");
+            r.Apply($"1,t,hh,{car},last_lap_s,{lapTime}");
+            r.Apply($"1,t,hh,{car},fuel_used_lap,{fuel}");
+        }
+
+        [Fact]
+        public void GreenOnly_history_skips_yellow_and_pit_laps()
+        {
+            var r = new JournalReader();
+            Lap(r, "96", "Green",  false, false, 100, 1.00);
+            Lap(r, "96", "Yellow", false, false, 140, 0.35);   // FCY lap: low burn, slow
+            Lap(r, "96", "Green",  true,  false, 130, 0.90);   // in-lap
+            Lap(r, "96", "Green",  false, true,  135, 0.80);   // out-lap
+            Lap(r, "96", "Green",  false, false, 101, 1.02);
+
+            Assert.Equal(new[] { 1.00, 1.02 }, r.History("96", "fuel_used_lap", 4, greenOnly: true));
+            Assert.Equal(new[] { 100.0, 101.0 }, r.History("96", "last_lap_s", 4, greenOnly: true));
+            Assert.Equal(4, r.History("96", "fuel_used_lap", 4).Length);       // unfiltered still has all
+        }
+
+        [Fact]
+        public void GreenOnly_window_counts_green_samples_not_raw_samples()
+        {
+            var r = new JournalReader();
+            for (int i = 1; i <= 6; i++) Lap(r, "96", "Green", false, false, 100, i);
+            Lap(r, "96", "Yellow", false, false, 140, 99);
+
+            // the 4 newest GREEN laps, even though the newest raw sample is yellow
+            Assert.Equal(new[] { 3.0, 4.0, 5.0, 6.0 }, r.History("96", "fuel_used_lap", 4, greenOnly: true));
+        }
+
+        [Fact]
+        public void Without_lap_flags_the_session_flag_decides_and_unknown_counts_as_green()
+        {
+            var r = new JournalReader();
+            r.Apply("1,t,hh,96,fuel_used_lap,1.0");            // no flag info at all -> green
+            r.Apply("1,t,hh,*,flag,Yellow");
+            r.Apply("1,t,hh,96,fuel_used_lap,0.3");            // session yellow -> not green
+            r.Apply("1,t,hh,*,flag,Green");
+            r.Apply("1,t,hh,96,fuel_used_lap,1.1");
+
+            Assert.Equal(new[] { 1.0, 1.1 }, r.History("96", "fuel_used_lap", 0, greenOnly: true));
+        }
+
+        [Fact]
+        public void Lap_state_channels_are_not_stat_samples()
+        {
+            var r = new JournalReader();
+            r.Apply("1,t,hh,96,in_lap,1");
+            Assert.Empty(r.History("96", "in_lap", 0));
+        }
+
+        // ---- class positions ---------------------------------------------------------
+
+        [Fact]
+        public void ClassCarAt_finds_the_car_in_that_class_and_place()
+        {
+            var r = new JournalReader();
+            r.Apply("1,t,hh,96,class,GTD");    r.Apply("1,t,hh,96,class_position,2");
+            r.Apply("1,t,hh,57,class,GTD");    r.Apply("1,t,hh,57,class_position,1");
+            r.Apply("1,t,hh,7,class,GTP");     r.Apply("1,t,hh,7,class_position,1");
+
+            Assert.Equal("57", r.ClassCarAt("GTD", 1));
+            Assert.Equal("96", r.ClassCarAt("gtd", 2));       // class match ignores case
+            Assert.Equal("7", r.ClassCarAt("GTP", 1));
+            Assert.Null(r.ClassCarAt("GTD", 3));
+        }
+
+        [Fact]
+        public void ClassCarAt_prefers_the_most_recent_claim_to_a_place()
+        {
+            var r = new JournalReader();
+            r.Apply("1,t,hh,96,class,GTD");  r.Apply("1,t,hh,57,class,GTD");
+            r.Apply("1,t,hh,57,class_position,1");
+            System.Threading.Thread.Sleep(20);                 // 96 passes 57; 57 hasn't crossed the line yet
+            r.Apply("1,t,hh,96,class_position,1");
+
+            Assert.Equal("96", r.ClassCarAt("GTD", 1));
+        }
+        // ---- per-lap energy (derived "energy_lap") ------------------------------------
+
+        // One lap in the order HH/the plugin writes it: energy first, then the lap's state,
+        // then its time.
+        private static void EnergyLap(JournalReader r, string car, double usedStint, string flag,
+                                      bool inLap = false, bool outLap = false, double lapTime = 100)
+        {
+            r.Apply($"1,t,hh,{car},energy_used_stint,{usedStint.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            r.Apply($"1,t,hh,{car},lap_flag,{flag}");
+            r.Apply($"1,t,hh,{car},in_lap,{inLap}");
+            r.Apply($"1,t,hh,{car},out_lap,{outLap}");
+            r.Apply($"1,t,hh,{car},last_lap_s,{lapTime.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+
+        [Fact]
+        public void Energy_lap_is_the_per_lap_change_tagged_with_that_laps_own_flag()
+        {
+            var r = new JournalReader();
+            EnergyLap(r, "96", 0.8, "Yellow");            // race start under caution
+            EnergyLap(r, "96", 1.5, "Yellow");
+            EnergyLap(r, "96", 3.5, "Green");             // first green lap: 2.0
+            EnergyLap(r, "96", 5.6, "Green");             // 2.1
+
+            var all = r.History("96", JournalReader.EnergyLapChannel, 0);
+            Assert.Equal(new[] { 0.8, 0.7, 2.0, 2.1 }, all, new Close());
+            Assert.Equal(new[] { 2.0, 2.1 },
+                         r.History("96", JournalReader.EnergyLapChannel, 4, greenOnly: true), new Close());
+        }
+
+        [Fact]
+        public void Energy_lap_green_window_grows_to_the_last_four_and_skips_pit_laps()
+        {
+            var r = new JournalReader();
+            double used = 0;
+            foreach (double burn in new[] { 2.0, 2.2, 2.1, 1.9, 2.3 }) EnergyLap(r, "96", used += burn, "Green");
+            EnergyLap(r, "96", used += 1.0, "Green", inLap: true);       // in-lap: excluded
+            EnergyLap(r, "96", 0.9, "Green", outLap: true);              // new stint: out-lap, excluded
+            EnergyLap(r, "96", 0.9 + 2.4, "Green");
+
+            Assert.Equal(new[] { 2.1, 1.9, 2.3, 2.4 },
+                         r.History("96", JournalReader.EnergyLapChannel, 4, greenOnly: true), new Close());
+        }
+
+        [Fact]
+        public void Energy_lap_without_a_lap_time_is_committed_by_the_next_energy_row()
+        {
+            var r = new JournalReader();
+            r.Apply("1,t,hh,96,energy_used_stint,2.0");
+            r.Apply("1,t,hh,96,lap_flag,Green");
+            r.Apply("1,t,hh,96,energy_used_stint,4.1");    // lap time deduped away
+            Assert.Equal(new[] { 2.0 }, r.History("96", JournalReader.EnergyLapChannel, 0), new Close());
+        }
+
+        private sealed class Close : System.Collections.Generic.IEqualityComparer<double>
+        {
+            public bool Equals(double a, double b) => System.Math.Abs(a - b) < 1e-9;
+            public int GetHashCode(double x) => 0;
+        }
     }
 }

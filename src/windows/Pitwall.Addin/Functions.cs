@@ -147,13 +147,31 @@ namespace Pitwall.Addin
         [ExcelFunction(Name = "PW.Stat", Description = "Windowed statistic over a car+channel's recent history")]
         public static object Stat(string car, string channel,
             [ExcelArgument(Description = "last|first|mean|median|min|max|range|std|var|slope|delta|count|sum")] string stat,
-            [ExcelArgument(Description = "window: number of most-recent samples; blank = all retained")] object window)
+            [ExcelArgument(Description = "window: number of most-recent samples; blank = all retained")] object window,
+            [ExcelArgument(Description = "TRUE = green-flag laps only (no yellow/red laps, no in/out laps); blank = all")] object greenOnly)
         {
             JournalReader reader = AddIn.Reader;
             if (reader == null) return ExcelError.ExcelErrorNA;
             int w = window is double d && d >= 1 ? (int)Math.Min(d, JournalReader.HistoryCap) : 0;   // 0 = all
-            return ExcelAsyncUtil.Observe("PW.Stat", new object[] { car, channel, stat, (double)w },
-                () => new StatObservable(reader, car, channel, stat, w));
+            bool g = greenOnly is bool b && b;
+            return ExcelAsyncUtil.Observe("PW.Stat", new object[] { car, channel, stat, (double)w, g },
+                () => new StatObservable(reader, car, channel, stat, w, g));
+        }
+
+        /// <summary>
+        /// Which car is at a class position right now, from HH's per-lap class position.
+        /// Lets a rival table fill itself: row k asks for the car at P k in our class.
+        ///   =IFERROR(PW.ClassCar("GTD", 3), "")   -> "96"
+        /// Blank (#N/A) when no car holds that place or the feed is down.
+        /// </summary>
+        [ExcelFunction(Name = "PW.ClassCar", Description = "Car number at a position within a class")]
+        public static object ClassCar(string cls, double position)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            int pos = (int)position;
+            return ExcelAsyncUtil.Observe("PW.ClassCar", new object[] { cls, (double)pos },
+                () => new ClassCarObservable(reader, cls, pos));
         }
 
         [ExcelFunction(Name = "PW.Status", Description = "Feed status: LIVE / STALE / OFFLINE")]
