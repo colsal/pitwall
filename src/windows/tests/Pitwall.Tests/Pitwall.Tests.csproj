@@ -32,6 +32,7 @@
     <Compile Include="..\..\Pitwall.Addin\Series.cs"                  Link="src\Series.cs" />
     <Compile Include="..\..\Pitwall.Addin\PitModel.cs"               Link="src\PitModel.cs" />
     <Compile Include="..\..\Pitwall.Addin\EnergySource.cs"           Link="src\EnergySource.cs" />
+    <Compile Include="..\..\Pitwall.App\Setup\*.cs"                  LinkBase="src\App" />
   </ItemGroup>
 
 </Project>

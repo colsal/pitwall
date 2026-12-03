@@ -23,9 +23,18 @@ namespace Pitwall.Bridge
     /// </summary>
     public static class BridgePaths
     {
-        /// <summary>The Pitwall home folder: hub for journals, config, and logs.</summary>
-        public static string Home => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pitwall");
+        /// <summary>The Pitwall home folder: hub for journals, config, and logs.
+        /// PITWALL_HOME overrides it (tests, or a second sandboxed install on a race PC).</summary>
+        public static string Home
+        {
+            get
+            {
+                string overridden = Environment.GetEnvironmentVariable("PITWALL_HOME");
+                return string.IsNullOrWhiteSpace(overridden)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pitwall")
+                    : overridden;
+            }
+        }
 
         /// <summary>Optional config file. Absent is normal - defaults apply.</summary>
         public static string ConfigFile => Path.Combine(Home, "config.json");

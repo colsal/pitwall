@@ -65,8 +65,10 @@
     <None Update="channels.jsonc"><CopyToOutputDirectory>Always</CopyToOutputDirectory></None>
   </ItemGroup>
 
-  <!-- After every build, copy output into HH's plugin folder (drop-in install). -->
-  <Target Name="DeployToHH" AfterTargets="Build">
+  <!-- After every build, copy output into HH's plugin folder (drop-in install for development).
+       Packaging builds pass -p:SkipHHDeploy=true: Pitwall.exe installs the plugin instead, and
+       only when HH Timing is closed (HH locks the loaded DLL). -->
+  <Target Name="DeployToHH" AfterTargets="Build" Condition="'$(SkipHHDeploy)' != 'true'">
     <MakeDir Directories="$(PluginOutDir)" />
     <ItemGroup>
       <PluginFiles Include="$(TargetDir)**\*.*" />

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Pitwall.exe - the one icon the strategist clicks. Installs or repairs everything Pitwall
+    needs on this PC (Excel add-in + registration, runtime setting, HH plugin, race workbook,
+    shortcuts), then opens the workbook. See README.md in this folder.
+
+    Ships framework-dependent as a single file. RollForward=Major lets it run on any
+    installed .NET Desktop Runtime from 8 up (e.g. a PC that only has .NET 10).
+
+    Payload: the files it installs sit next to the exe in addin\, plugin\ and workbook\.
+    tools\Build-Pitwall.ps1 assembles that folder (dist\Pitwall).
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Pitwall</AssemblyName>
+    <RootNamespace>Pitwall.App</RootNamespace>
+    <ApplicationIcon>assets\pitwall.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RollForward>Major</RollForward>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <Product>Pitwall</Product>
+    <Description>Pitwall race-strategy launcher</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\BridgePaths.cs" Link="Shared\BridgePaths.cs" />
+    <None Remove="assets\make_icon.py" />
+  </ItemGroup>
+
+</Project>

@@ -1,9 +1,10 @@
 @echo off
 rem ===========================================================================
-rem  Pitwall Setup - double-click this to install/update the race bridge.
+rem  Pitwall Setup (developers) - build from source and install on this PC.
 rem  %~dp0 is THIS file's folder, so it works no matter where you run it from
 rem  (Explorer double-click, CMD, or a Desktop shortcut). Any args pass through,
 rem  e.g.  Install-Pitwall.cmd -Uninstall   or   Install-Pitwall.cmd -NoBuild
+rem  End users never need this: the Pitwall icon sets itself up.
 rem ===========================================================================
 setlocal
 title Pitwall Setup
@@ -20,7 +21,7 @@ echo.
 if not "%RC%"=="0" (
   echo Setup hit a problem - read the messages above.
 ) else (
-  echo Setup finished. Close Excel, then double-click "Pitwall" on the Desktop.
+  echo Setup finished. Double-click "Pitwall" on the Desktop.
 )
 echo.
 pause

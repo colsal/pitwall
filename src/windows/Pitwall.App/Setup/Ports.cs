@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+
+namespace Pitwall.App.Setup
+{
+    // The machine-facing edges of setup. Real implementations live in Platform\ (registry,
+    // processes, COM shortcuts); tests substitute in-memory fakes, so every setup decision
+    // runs in unit tests without touching this PC.
+
+    /// <summary>Excel's add-in list: the OPEN, OPEN1, OPEN2 ... values under Excel\Options.</summary>
+    public interface IExcelRegistry
+    {
+        /// <summary>The OPEN* values in Excel's load order (OPEN, OPEN1, OPEN2 ...).</summary>
+        IReadOnlyList<string> ReadOpenEntries();
+
+        /// <summary>Replace every OPEN* value with <paramref name="entries"/>, numbered without gaps.</summary>
+        void WriteOpenEntries(IReadOnlyList<string> entries);
+
+        /// <summary>Is the installed Excel 64-bit? Decides which .xll to install.</summary>
+        bool ExcelIs64Bit { get; }
+
+        /// <summary>Full path of excel.exe, or null if Office doesn't say.</summary>
+        string ExcelExePath { get; }
+    }
+
+    /// <summary>User-scoped environment variables (persisted, seen by newly started programs).</summary>
+    public interface IUserEnvironment
+    {
+        string Get(string name);
+        void Set(string name, string value);   // null removes it
+    }
+
+    /// <summary>Which of the programs we care about are running.</summary>
+    public interface IProcessProbe
+    {
+        bool ExcelRunning { get; }
+        bool HHTimingRunning { get; }
+    }
+
+    /// <summary>Windows .lnk shortcuts.</summary>
+    public interface IShortcuts
+    {
+        /// <summary>Target path of an existing shortcut, or null if absent/unreadable.</summary>
+        string ReadTarget(string lnkPath);
+        void Write(string lnkPath, string targetPath, string description);
+    }
+
+    /// <summary>All the edges together, so a runner can be built from one object.</summary>
+    public sealed record Machine(IExcelRegistry Excel, IUserEnvironment Environment,
+                                 IProcessProbe Processes, IShortcuts Shortcuts);
+}

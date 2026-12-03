@@ -1,0 +1,82 @@
+using System;
+using System.IO;
+
+namespace Pitwall.App.Setup
+{
+    /// <summary>
+    /// Every location the launcher reads or writes, in one place. Built from the machine's
+    /// real folders by <see cref="FromMachine"/>; tests build one over a temp folder instead.
+    ///
+    ///   Payload   the folder Pitwall.exe runs from: addin\, plugin\, workbook\
+    ///   Install   %LOCALAPPDATA%\Programs\Pitwall          (the app's permanent home)
+    ///   Home      Documents\Pitwall                         (journals, workbook, add-in, log)
+    ///   HH        Documents\HH Timing\Plugins\JournalBridge (where HH loads our plugin)
+    ///
+    /// Environment overrides, for testing on a machine that is also used for racing:
+    ///   PITWALL_HOME, PITWALL_INSTALL_DIR, PITWALL_HH_DIR (the "HH Timing" documents folder),
+    ///   PITWALL_SHORTCUT_DIR (one folder for both shortcuts).
+    /// </summary>
+    public sealed class AppLayout
+    {
+        public const string ExeName = "Pitwall.exe";
+        public const string InstalledXllName = "Pitwall.Addin.xll";
+        public const string WorkbookName = "Pitwall.xlsx";
+        public const string ShortcutName = "Pitwall.lnk";
+
+        public string PayloadDir { get; init; }
+        public string InstallDir { get; init; }
+        public string Home { get; init; }
+        public string HHDocumentsDir { get; init; }
+        public string DesktopDir { get; init; }
+        public string StartMenuDir { get; init; }
+
+        // ---- payload (shipped next to the exe) ------------------------------------------
+        public string PayloadAddin64 => Path.Combine(PayloadDir, "addin", "Pitwall.Addin64.xll");
+        public string PayloadAddin32 => Path.Combine(PayloadDir, "addin", "Pitwall.Addin32.xll");
+        public string PayloadPluginDir => Path.Combine(PayloadDir, "plugin");
+        public string PayloadWorkbook => Path.Combine(PayloadDir, "workbook", WorkbookName);
+
+        // ---- installed --------------------------------------------------------------------
+        public string InstalledExe => Path.Combine(InstallDir, ExeName);
+        public string AddinDir => Path.Combine(Home, "Addin");
+        public string InstalledXll => Path.Combine(AddinDir, InstalledXllName);
+        public string Workbook => Path.Combine(Home, WorkbookName);
+        public string TemplateCopy => Path.Combine(Home, "Template", WorkbookName);
+        public string ArchiveDir => Path.Combine(Home, "Archive");
+        public string LogFile => Path.Combine(Home, "launcher.log");
+        public string HHPluginDir => Path.Combine(HHDocumentsDir, "Plugins", "JournalBridge");
+        public string DesktopShortcut => Path.Combine(DesktopDir, ShortcutName);
+        public string StartMenuShortcut => Path.Combine(StartMenuDir, ShortcutName);
+
+        /// <summary>True when HH Timing has been run on this PC (it creates its documents folder).</summary>
+        public bool HHInstalled => Directory.Exists(HHDocumentsDir);
+
+        public static AppLayout FromMachine(string payloadDir)
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string shortcuts = Env("PITWALL_SHORTCUT_DIR");
+            return new AppLayout
+            {
+                PayloadDir = Path.GetFullPath(payloadDir),
+                InstallDir = Env("PITWALL_INSTALL_DIR") ?? Path.Combine(local, "Programs", "Pitwall"),
+                Home = Pitwall.Bridge.BridgePaths.Home,   // honours PITWALL_HOME, same as plugin and add-in
+                HHDocumentsDir = Env("PITWALL_HH_DIR") ?? Path.Combine(docs, "HH Timing"),
+                DesktopDir = shortcuts ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                StartMenuDir = shortcuts ?? Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            };
+        }
+
+        /// <summary>Is the exe running from its permanent install folder?</summary>
+        public bool RunningFromInstallDir =>
+            string.Equals(Path.GetFullPath(PayloadDir).TrimEnd('\\', '/'),
+                          Path.GetFullPath(InstallDir).TrimEnd('\\', '/'),
+                          StringComparison.OrdinalIgnoreCase);
+
+        private static string Env(string name)
+        {
+            string v = Environment.GetEnvironmentVariable(name);
+            return string.IsNullOrWhiteSpace(v) ? null : v;
+        }
+    }
+}
