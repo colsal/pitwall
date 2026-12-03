@@ -1,0 +1,14 @@
+# Text is stored with LF; Windows checkouts get CRLF via core.autocrlf.
+* text=auto
+
+# Windows batch files must be CRLF to run reliably.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binaries: never diff or convert.
+*.xlsx binary
+*.xll  binary
+*.ico  binary
+*.png  binary
+*.dll  binary
+*.hhreplay binary

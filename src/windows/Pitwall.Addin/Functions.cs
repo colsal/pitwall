@@ -8,8 +8,10 @@ namespace Pitwall.Addin
     /// a cell updates itself when a new value arrives - no macros, no polling in the
     /// sheet. If the add-in or feed is down, wrap in IFERROR to blank the cell.
     ///
-    /// The first arg is the CAR KEY. Per-car channels (lap, last_lap_s, power_mode,
-    /// stint_start_lap, stint_lap) take the car number; SESSION-WIDE channels
+    /// Full reference, with every channel: docs/api.md. Keep it in step when adding one.
+    ///
+    /// The first arg is the CAR KEY. Per-car channels (lap, last_lap_s, energy_used_stint,
+    /// energy_lap, ...) take the car number; SESSION-WIDE channels
     /// (time_remaining, session_time, flag) are keyed to "*", not a car number:
     ///
     ///   =IFERROR(PW.Live("96","lap"),"")             ' per-car:  car number

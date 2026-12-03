@@ -9,8 +9,11 @@ The repo has two parts that share a purpose but no code:
 
 | Part | What it does | Stack |
 |---|---|---|
-| **Live bridge** (`src/windows/`) | Streams live timing from HH Timing (the timing app teams use on the pit wall) into Excel during a race, plus the strategy maths on top | C#, .NET, Excel-DNA, PowerShell |
-| **Historical data** (`src/imsa_scraper/`, `src/app/`) | Downloads IMSA's public results archive, cleans it into analysis-ready tables, and explores them in a dashboard | Python, pandas, Streamlit |
+| **Live bridge** (`src/windows/`) | Streams live timing from HH Timing (the timing app teams use on the pit wall) into Excel during a race, plus the strategy maths on top. Installed and launched by one program, `Pitwall.exe` | C#, .NET, Excel-DNA |
+| **Historical data** (`src/imsa_scraper/`, `src/imsa_api/`, `src/app/`) | Downloads IMSA's public results archive, cleans it into analysis-ready tables, and serves them over an HTTP API and a dashboard | Python, pandas, FastAPI, Streamlit |
+
+Every interface (the `PW.*` functions, the journal and its channels, the HTTP endpoints) is
+documented in [`docs/api.md`](docs/api.md).
 
 ---
 
@@ -27,15 +30,14 @@ that file and exposes worksheet functions, so a strategist writes `=PW.Live("96"
 the cell updates by itself. The two halves share nothing but the file format, so either can
 crash or restart without taking the other down.
 
-**Worksheet functions** (`src/windows/Pitwall.Addin/Functions.cs`)
+**Worksheet functions** (full reference: [`docs/api.md`](docs/api.md))
 
 | Function | Returns |
 |---|---|
-| `PW.Live(car, channel)` | Latest value of any channel, e.g. lap, last lap time, flag, time remaining |
-| `PW.Stat(car, channel, stat, [window])` | Rolling statistic over the last N values: mean, median, std, slope, min/max… |
-| `PW.Energy(car, …)` / `PW.EnergySource(car)` | Best available energy figure, plus a flag for where it came from: real telemetry (`HH`), model estimate (`EST`) or none |
-| `PW.EnergyEst(car, perLap, stint, [field])` | Modelled energy for a rival from laps since its last stop |
-| `PW.EnergyLaps(…)` / `PW.PitBy(…)` | Laps of energy left, and the lap to pit by |
+| `PW.Live(car, channel)` | Latest value of any channel, e.g. lap, last lap time, flag, time remaining, energy % |
+| `PW.Stat(car, channel, stat, [window], [green_only])` | Rolling statistic over the last N values (mean, median, std, slope…), optionally green-flag laps only |
+| `PW.ClassCar(class, position)` | Which car holds a class position, so rival tables fill themselves |
+| `PW.Energy…` / `PW.PitBy(…)` | Energy left, laps left and the lap to pit by, measured or modelled |
 | `PW.Status()` / `PW.Age()` / `PW.Diag()` | Feed health: `LIVE` / `STALE` / `OFFLINE`, data age, and diagnostics |
 
 **Design decisions worth noting**
@@ -51,26 +53,32 @@ crash or restart without taking the other down.
 - **Honest about where numbers come from.** Measured and modelled energy go through one shared
   resolver, so the value and its `HH`/`EST` flag can never disagree. It also checks how fresh the
   data is, so a telemetry dropout falls back to the estimate instead of freezing a stale number.
-- **One-click install.** [`Install-Pitwall.ps1`](src/windows/tools/Install-Pitwall.ps1) builds
-  both halves, works out whether Excel is 32- or 64-bit and installs the matching add-in,
-  registers it with Excel, sets the .NET runtime option, and deploys the plugin.
-- **Tested without the app.** 50 unit tests cover the pure logic (no HH or Excel needed), and
+- **One program.** [`Pitwall.exe`](src/windows/Pitwall.App/README.md) installs itself, picks
+  the add-in matching Excel's 32/64 bits, registers it, sets the .NET runtime option, deploys
+  the HH plugin, installs or upgrades the workbook (archiving the old copy), then opens it.
+  Every step is idempotent, so the same double-click repairs a broken install.
+- **Tested without the app.** 111 unit tests cover the pure logic and the setup steps (no HH
+  or Excel needed), and
   [`Simulate-Journal.ps1`](src/windows/tools/Simulate-Journal.ps1) writes a realistic fake race,
   including energy and stints, so everything can run on a laptop.
 
-### Race workbook and the Pitwall icon
+### Race day: the Pitwall icon and workbook
 
-On race day the strategist double-clicks **Pitwall** on the Desktop.
-[`Start-Pitwall.ps1`](src/windows/tools/Start-Pitwall.ps1) checks the add-in is installed and
-registered (and repairs it from the last build if not), then opens
-`Documents\Pitwall\Pitwall.xlsx`. The workbook has one **GT** tab and one **GS** tab:
+On race day the strategist double-clicks **Pitwall** on the Desktop. `Pitwall.exe` checks and
+repairs the install in about a second, then opens `Documents\Pitwall\Pitwall.xlsx`. It only
+shows a window if something needs attention, such as "close Excel so the add-in can update".
+The workbook has one **GT** tab and one **GS** tab, in plain financial-model style
+(small type, blue = typed input, black = formula):
 - feed status, clock and flag
-- our car's lap, last lap, average pace and laps this stint
-- on the GT tab, energy left with its source (`HH` = telemetry, `EST` = estimate)
+- our car's lap, last lap, green-flag pace and laps since the last pit stop
+- on the GT tab: energy left, burn per lap and laps / lap / time until we must pit. Burn per
+  lap is your override if typed, else the average of the last 1–4 **green** laps, else your
+  starting estimate. Yellow laps never count.
 
-It is generated by [`src/workbook/build_pitwall.py`](src/workbook/build_pitwall.py) and is formulas
-only (no macros). When Setup installs a new version, the strategist's current copy is moved to
-`Documents\Pitwall\Archive\` first, never overwritten.
+It's formulas only (no macros), generated by the `pitwall_workbook` package; to add an
+analytics section see [`src/workbook/README.md`](src/workbook/README.md). When a new version
+is installed, the strategist's current copy is moved to `Documents\Pitwall\Archive\` first,
+never overwritten.
 
 The earlier six-sheet prototype is kept in [`src/workbook/archive/`](src/workbook/archive/) for its
 pit-window maths. It models each lap's burn as Normal(μ, σ), with μ and σ live from `PW.Stat`:
@@ -87,7 +95,7 @@ to be reused when the fuel-mileage and rival tables are built.
 ## 2. Historical data pipeline
 
 ```
-imsa.results.alkamelcloud.com ──► scraper.py ──► data/raw/ (gzipped mirror) ──► aggregator.py ──► data/processed/*.csv ──► Streamlit
+imsa.results.alkamelcloud.com ──► imsa-scrape ──► data/raw/ (gzipped mirror) ──► imsa-aggregate ──► data/processed/*.csv ──► HTTP API + Streamlit
 ```
 
 - **`scraper.py`** mirrors every season, event and session of both series. It downloads only
@@ -101,9 +109,12 @@ imsa.results.alkamelcloud.com ──► scraper.py ──► data/raw/ (gzipped 
 - **Times converted to numbers.** Each raw timing string (`1:35.446`, `2:40:11.281`, `+2 Laps`)
   is kept as-is, with a numeric copy next to it. Gaps of laps down are converted to estimated
   seconds using the car's own lap time.
-- **`src/app/`** is a Streamlit dashboard for exploring lap times with filters and flag shading.
-  The first run converts the laps table to Parquet, so later loads read only the columns and
-  rows they need.
+- **`src/imsa_api/`** serves the tables over HTTP: races, results, laps, green-flag pace
+  rankings, stints, cautions and pit stops per event, plus the live Pitwall feed
+  (`/docs` lists them all). Its `store.py` is the one data layer: the first read converts the
+  laps table to Parquet, so later loads read only the columns and rows they need.
+- **`src/app/`** is a Streamlit dashboard on the same data layer, for exploring lap times with
+  filters and flag shading.
 
 `data/` isn't in git (it's rebuilt from the public archive with the commands below).
 
@@ -113,20 +124,24 @@ imsa.results.alkamelcloud.com ──► scraper.py ──► data/raw/ (gzipped 
 
 **Live bridge** (Windows, needs Excel; HH Timing for real data)
 ```powershell
-src\windows\tools\Install-Pitwall.cmd                       # build + install everything, creates the Desktop icons (close HH first)
-#   race day: double-click "Pitwall" on the Desktop -> opens Documents\Pitwall\Pitwall.xlsx
-powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1   # fake race, no HH needed
-#   then in Excel:  =PW.Status()   =PW.Live("96","lap")   =PW.Stat("96","last_lap_s","mean",4)
-dotnet test src\windows\tests\Pitwall.Tests                 # 50 unit tests
+src\windows\tools\Install-Pitwall.cmd            # build, then run Pitwall.exe --setup (close HH and Excel first)
+#   race day: double-click "Pitwall" on the Desktop -> repairs if needed, opens the workbook
+Pitwall.exe --check                               # report what's installed, change nothing
+powershell -ExecutionPolicy Bypass -File src\windows\tools\Build-Pitwall.ps1 -Zip   # dist\Pitwall for another PC
+powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1     # fake race, no HH needed
+dotnet test src\windows\tests\Pitwall.Tests      # C# unit tests
 ```
 
 **Python** (uses [uv](https://docs.astral.sh/uv/))
 ```bash
 uv sync
-PYTHONPATH=src uv run python -m imsa_scraper.scraper      # download the archive  -> data/raw/
-PYTHONPATH=src uv run python -m imsa_scraper.aggregator   # build tidy tables      -> data/processed/
-uv run streamlit run src/app/streamlit_app.py             # dashboard
-uv run python src/workbook/build_pitwall.py              # race workbook          -> src/workbook/Pitwall.xlsx
+uv run imsa-scrape --season 2025 --event indianapolis   # download (no filters = everything) -> data/raw/
+uv run imsa-aggregate                                   # build tidy tables -> data/processed/
+uv run imsa-api                                         # HTTP API, http://127.0.0.1:8000/docs
+uv run streamlit run src/app/streamlit_app.py           # dashboard
+uv run pitwall-workbook                                 # race workbook -> src/workbook/Pitwall.xlsx
+uv run pytest                                           # Python tests (workbook, data, API, dashboard)
+uv run ruff check src tests                             # lint
 ```
 
 ---
@@ -139,30 +154,35 @@ uv run python src/workbook/build_pitwall.py              # race workbook        
 - 🔄 **Next:** the strategist's must-have list
   ([`docs/strategist-requirements.md`](docs/strategist-requirements.md)):
   - ✅ two-tab (GT / GS) workbook and one-click Pitwall icon (bare minimum)
+  - ✅ laps / lap / time to the next stop from HH's energy %, green laps only
   - a fuel-mileage table from −15% to +15%
   - a range board showing how far each rival can go
-- ⛔ **Blocked:** real energy data. The public IMSA race recordings contain timing only, with no
-  energy for any car (confirmed by decoding ~700k recorded messages), so we're sourcing
-  recordings that include it.
+- ✅ **Energy flows** from a team replay (HH publishes it as % of tank, after an IMSA then
+  NA Al Kamel championship-config load; see `docs/bridge-status.md`).
 
 ## Repository layout
 
 ```
 src/
   windows/
+    Pitwall.App/              Pitwall.exe: self-installing launcher (setup, repair, check, open)
     HHTiming.JournalPlugin/   HH plugin (producer): message capture, journal writer, housekeeping
     Pitwall.Addin/            Excel add-in (consumer): journal reader, PW.* functions, models
     Shared/BridgePaths.cs     one path resolver compiled into both halves
-    tests/Pitwall.Tests/      xUnit tests for the pure logic
-    tools/                    installer, race-day launcher, journal simulator
-  workbook/                   race-workbook generator + the generated Pitwall.xlsx; archive/ = v1 prototype
+    tests/Pitwall.Tests/      xUnit tests for the pure logic and the setup steps
+    tools/                    build + install scripts, journal simulator
+  pitwall_workbook/           race-workbook generator (sections -> GT / GS tabs)
+  workbook/                   the generated Pitwall.xlsx (committed); archive/ = v1 prototype
   imsa_scraper/               archive scraper + aggregator
+  imsa_api/                   HTTP API: data store, analyses, live journal reader
   app/                        Streamlit dashboard
+tests/                        pytest: workbook (calculated), data pipeline, API, dashboard
 docs/
   README.md                   map of all docs: start here
+  api.md                      PW.* functions, journal channels, HTTP endpoints
   strategist-requirements.md  current must-haves (overrides older plans)
   bridge-status.md            status and handoff for the live bridge
-  bridge-development-plan.md  task list with acceptance criteria
+  test-plan.md                what's still to prove before race day
   reference/                  real HH discovery logs (evidence for channels.jsonc)
   vision/                     earlier full-platform and analytics designs (mostly unbuilt)
 ```

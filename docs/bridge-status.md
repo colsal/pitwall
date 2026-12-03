@@ -3,13 +3,12 @@
 _Living status doc. Last substantive update: 2026-12-03._
 _Doc map: [`docs/README.md`](README.md). Task contract: [`bridge-development-plan.md`](bridge-development-plan.md). Read this first when resuming._
 
-> **At a glance:** Phase-1 bridge is **proven end-to-end against real HH data** (T5/T6 done,
-> 2026-07-01): plugin deployed, journal filling from a live replay, add-in ticking in Excel;
-> `PW.Diag`/`PW.Status`/`PW.Live` all green, including session-wide channels via `PaintControl`
-> (so `RequiresPaint` behaves for our headless control). **Next:** the strategist's
-> requirements in [`strategist-requirements.md`](strategist-requirements.md) (which now set
-> direction), T7 energy (blocked on obtaining race recordings that carry energy data) and T8
-> the 8-hour soak.
+> **At a glance (2026-12-03):** the bridge is an end-to-end app. **`Pitwall.exe`** installs,
+> repairs and launches everything (add-in, plugin, workbook) from one double-click. Real HH
+> energy (% of tank) reaches the workbook, which gives laps / lap / time to the next stop from
+> green laps only. All interfaces are documented in [`api.md`](api.md). **Next:** the
+> strategist's R1 (±15% mileage table) and R2 (rival range board) in
+> [`strategist-requirements.md`](strategist-requirements.md), then T8 (the 8-hour soak).
 
 ## What the bridge is
 Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `journal.csv` → Excel-DNA add-in (consumer) → Excel cells.** The two halves are fully decoupled; they share only the CSV and a path resolver. End goal: a "set and forget" standalone app a strategist can install once.
@@ -24,7 +23,7 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 ## Works end-to-end today (off-rig)
 - Excel add-in **loads and runs**: `=PW.Diag()` returns `Pitwall 1.0.0.0 | … | journal: …`; live values update once/sec.
 - `tools\Simulate-Journal.ps1` drives the add-in with a schema-perfect fake journal (no HH needed).
-- One-click installer (`tools\Install-Pitwall.cmd` / Desktop "Pitwall Setup") builds, installs the correct-bitness `.xll`, registers it, sets the runtime env var, deploys the plugin.
+- `Pitwall.exe` (Desktop "Pitwall") sets itself up, then opens the workbook. `tools\Install-Pitwall.cmd` builds `dist\Pitwall` and runs `Pitwall.exe --setup`.
 
 ## Component status
 | Piece | Path | State |
@@ -34,11 +33,11 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 | Channels config | `…/channels.jsonc` | Phase-1 property names **confirmed & corrected** against real discovery logs (3 of 5 guesses were wrong). |
 | Add-in (consumer) | `src/windows/Pitwall.Addin/` | Done & live. `PW.Live/Status/Age/Diag`. Stale-clear on session change. |
 | Journal housekeeping | `…/JournalHousekeeping.cs` | Done. Runs once at plugin startup on a background thread: prunes empty session folders, gzips finalized `journal.csv`→`.csv.gz` (~10x), caps to newest 60 sessions. Best-effort, never touches the live journal or blocks HH. |
-| Installer | `src/windows/tools/Install-Pitwall.{ps1,cmd}` | Done. Bitness detect, stable-home copy, registry register, env var, winget runtime fallback, installs the race workbook (archives the old copy when a new version ships), Desktop icons, `-Uninstall`. |
-| Race-day launcher | `src/windows/tools/Start-Pitwall.ps1` ("Pitwall" Desktop icon) | Done 2026-12-02. Hidden window: checks add-in file + registration + `DOTNET_ROLL_FORWARD`, repairs from the last build if needed, creates `Documents\Pitwall\Pitwall.xlsx` if missing, opens it. Errors shown in a message box; log at `Documents\Pitwall\launcher.log`. |
-| Race workbook | `src/workbook/build_pitwall.py` → `src/workbook/Pitwall.xlsx` | Bare minimum (R0), 2026-12-02. GT + GS tabs (feed, clock, flag, lap, last lap, average pace, laps this stint; GT energy + source), hidden Config. Verified against a real HH session journal. v1 prototype archived in `src/workbook/archive/`. |
+| App / launcher | `src/windows/Pitwall.App/` → `Pitwall.exe` ("Pitwall" Desktop + Start menu, own icon) | Done 2026-12-03. One exe for install, repair and race day: copies itself to `%LOCALAPPDATA%\Programs\Pitwall`, shortcuts, `DOTNET_ROLL_FORWARD`, bitness-matched add-in + Excel registration, HH plugin, workbook (archive-on-upgrade), then opens Excel. Idempotent steps; a window only when something needs attention. `--check` (dry run), `--setup`, `--uninstall`. Log `Documents\Pitwall\launcher.log`. See its README. |
+| Build / installer | `src/windows/tools/Build-Pitwall.ps1`, `Install-Pitwall.{ps1,cmd}` | Done. Build → `dist\Pitwall` (exe + both `.xll` + plugin + workbook, `-Zip` for another PC). Install = build + runtime check (winget fallback) + `Pitwall.exe --setup`; `-Uninstall`. `Start-Pitwall.ps1` retired. |
+| Race workbook | `src/pitwall_workbook/` → `src/workbook/Pitwall.xlsx` | v3, 2026-12-03. Section-based generator (`uv run pitwall-workbook`); GT: status, clock, flag, our car, energy left, burn/lap (override → green 1–4 lap mean → starting estimate), laps / pit-by lap / time to the stop. GS: same minus energy. Tested in `tests/workbook` by calculating the sheet with `PW.*` stubbed. |
 | Test harness | `src/windows/tools/Simulate-Journal.ps1` | Done & verified. `-RollAfter`, `-NoHeartbeat`. |
-| Unit tests | `src/windows/tests/Pitwall.Tests/` | 50 tests, all green. Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, the `Series` windowed reducers, `PitModel` and `EnergySource`. |
+| Unit tests | `src/windows/tests/Pitwall.Tests/` | 111 tests, all green (2026-12-03; adds the setup steps, every `PW.*` cell's push behaviour, `energy_lap`). Links pure source (no HH/Excel deps). Run: `dotnet test src/windows/tests/Pitwall.Tests`. Covers ChannelMap parse/format, JournalReader CSV apply + numeric history/ring bounds, housekeeping prune detection, energy value extraction, the `Series` windowed reducers, `PitModel` and `EnergySource`. |
 | Analytics (`PW.Stat`) | `Pitwall.Addin/Series.cs` + `JournalReader` history | Done. Bounded per-channel numeric history feeds pure windowed reducers (mean/median/min/max/range/std/var/slope/delta/count/sum). One worksheet fn `PW.Stat(car, channel, stat, [window])`; cross-car analytics compose in the sheet. |
 | Pit window (`PW.PitBy`) | `Pitwall.Addin/PitModel.cs` | Done. From MEASURED `energy_remaining_mj` + a burn rate: `PW.EnergyLaps(car, burnPerLap, [reserve])` = laps of runway; `PW.PitBy(...)` = the lap to pit by (laps completed + whole runway). Validated on the simulator's energy sawtooth; real own-car telemetry still gated by T7. |
 | Energy provenance (`PW.Energy`/`PW.EnergySource`) | `Pitwall.Addin/EnergySource.cs` | Done. One resolver picks MEASURED (fresh `energy_remaining_mj` = real HH telemetry) over ESTIMATED (model) over NONE. `PW.Energy(car, perLap, stint, [field])` = best-available value (swaps seamlessly when telemetry connects); `PW.EnergySource(car)` = the flag (`HH`/`EST`/`NONE`). Both share the resolver so they never disagree. Freshness-gated so a telemetry drop reverts to EST, not a frozen value. |
@@ -47,13 +46,14 @@ Live race-strategy pipe: **HH Timing → C# plugin (producer) → append-only `j
 - **Add-in installed:** `Documents\Pitwall\Addin\Pitwall.Addin.xll` (registered in Excel `OPEN`; auto-loads for all workbooks, no checkbox).
 - **Env var:** `DOTNET_ROLL_FORWARD=Major` (User) — set. Required because ExcelDna is net6-based and this box has only .NET 3.1 + 10. See `Pitwall.Addin/README.md` "Runtime requirement".
 - **Deployed plugin:** `Documents\HH Timing\Plugins\JournalBridge\` — **current** (rebuilt 2026-06-29): has the `Assembly.Location` fix, the corrected `channels.jsonc`, and the session-roll seam. The stale `channels.json` leftover has been deleted.
-- **Desktop icons:** "Pitwall" (launcher) and "Pitwall Setup" (installer). Workbook installed at `Documents\Pitwall\Pitwall.xlsx` (template copy in `Documents\Pitwall\Template\`).
+- **Desktop icons:** "Pitwall" (launcher). The old "Pitwall Setup" icon is removed by `Install-Pitwall.ps1` the next time it runs. Workbook installed at `Documents\Pitwall\Pitwall.xlsx` (template copy in `Documents\Pitwall\Template\`).
 
 ## How to deploy / run
 ```
 # Install / update both halves (re-run after any code change):
 #   1. Fully close HH Timing (it locks the loaded plugin DLL).
-#   2. Double-click "Pitwall Setup"  (or: src\windows\tools\Install-Pitwall.cmd)
+#   2. src\windows\tools\Install-Pitwall.cmd  (builds dist\Pitwall, runs Pitwall.exe --setup)
+#      Afterwards the Desktop "Pitwall" icon repairs and opens everything on its own.
 #   3. Open HH + a session/replay; a journal folder appears under Documents\Pitwall\Journals.
 #   4. In Excel: =PW.Diag(), =PW.Status() -> LIVE
 
@@ -64,6 +64,18 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 # Uninstall (removes registration + env var):
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
+
+## Resolved 2026-12-03 (app pass)
+- **`Pitwall.exe`** replaces `Start-Pitwall.ps1` and the "Pitwall Setup" icon (see table above).
+  Verified in a sandbox (temp folders + a scratch registry key): `--check` lists what's to do,
+  setup does it, a second `--check` is all OK.
+- **Add-in:** every `PW.*` cell now shares one push base class (`TickObservable`). Functions show
+  under category "Pitwall" with help for every argument in Insert Function.
+- **Python side:** installable package (no `PYTHONPATH`), console scripts (`imsa-scrape`,
+  `imsa-aggregate`, `imsa-api`, `pitwall-workbook`), pytest + ruff. New FastAPI app
+  (`src/imsa_api`) for historical results and the live journal; the dashboard shares its data
+  layer. Fixed a bug where the lap cache read car `021` as `21`.
+- **CI:** `.github/workflows/ci.yml` runs the C# tests and the Python lint and tests.
 
 ## Resolved 2026-12-03
 - **Real energy flows from HH.** On the engineer's custom Indianapolis replay
@@ -168,9 +180,9 @@ src\windows\tools\Install-Pitwall.cmd -Uninstall
    - *Estimate (rivals): DONE & testable today.* `PW.EnergyEst` + `EnergyModel` model competitor stint energy from observed laps + the HH stint anchor; validate now via the simulator's energy self-test. This is the path HH itself uses for rivals.
    - *Measured (own car): blocked on live telemetry.* `EnergyReader.cs` pulls real MJ from HH's live `DataScoreboard` (config-gated, OFF by default, diagnostic writes `energy-probe.log`). Proven impossible to test on the current replays — they carry **no** GTP energy telemetry (only `PowerMode`). Finish requires a **telemetry-bearing** session: enable HH telemetry reading (`Parameters.xml` `ReadFuelRemainingFromTelemetry` is the master gate, still `False`; the IMSA championship-config toggle is a separate dependent switch), set `energy.enabled=true`, run on a live/practice feed or a telemetry-connected recording, read `energy-probe.log`, map the property→channel. See plan T7.
 5. **T8 — 8-hour soak** — stability/space over a full endurance race.
-6. **Distribution to a bare end-user machine** — the winget runtime-fallback path is untested on a machine with no .NET ≥6; a signed `.exe` wrapper is deferred (the `.cmd` + Desktop shortcut is the current "app").
+6. **Distribution to a bare end-user machine.** `dist\Pitwall` (or its zip) needs only the .NET 8+ Desktop Runtime; untested on a machine without it. The exe isn't code-signed, so SmartScreen may warn on first run.
 
-_(Source control resolved: all bridge work is committed on branch `pitwall-bridge-hardening`, not yet merged to `main`.)_
+_(Source control: work is on branch `pitwall-app`, not yet merged to `main`.)_
 
 ## Decisions locked this session
 - Add-in must be the **64-bit** packed `.xll` on 64-bit Excel (wrong bitness = "format/extension mismatch" + `#NAME?`). Installer auto-picks.

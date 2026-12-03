@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  dotnet:
+    name: C# (add-in, plugin logic, Pitwall.exe setup)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      # Unit tests link only the pure sources; no HH Timing or Excel needed.
+      - run: dotnet test src/windows/tests/Pitwall.Tests --nologo
+        env:
+          DOTNET_ROLL_FORWARD: Major
+
+  python:
+    name: Python (lint, workbook, data, API, dashboard)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+      - run: uv run pytest
