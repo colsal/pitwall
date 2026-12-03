@@ -8,15 +8,12 @@ shared loaders already live in core/.
 import altair as alt
 import pandas as pd
 import streamlit as st
-
 from core import data
 
 st.set_page_config(page_title="IMSA Lap Times", page_icon="", layout="wide")
 
 st.title("Lap Times")
-st.caption(
-    "Race data from the IMSA results archive"
-)
+st.caption("Race data from the IMSA results archive")
 
 FLAG_COLORS = {"FCY": "#FFD60A", "RF": "#FF453A"}
 
@@ -46,17 +43,13 @@ with st.sidebar:
         format_func=lambda s: data.SERIES_LABELS.get(s, s),
     )
 
-    event_options = sorted(
-        season_races.loc[season_races["series"] == series, "event"].unique()
-    )
+    event_options = sorted(season_races.loc[season_races["series"] == series, "event"].unique())
     # Remember the track across season/series changes when it exists there.
     remembered_track = st.session_state.get("track_memory")
     event = st.selectbox(
         "Track",
         event_options,
-        index=event_options.index(remembered_track)
-        if remembered_track in event_options
-        else 0,
+        index=event_options.index(remembered_track) if remembered_track in event_options else 0,
     )
     st.session_state["track_memory"] = event
 
@@ -68,8 +61,10 @@ with st.sidebar:
         session_ts = st.selectbox(
             "Session",
             sessions,
-            format_func=lambda ts: f"{session_names[ts]} — "
-            f"{pd.to_datetime(str(ts), format='%Y%m%d%H%M'):%Y-%m-%d %H:%M}",
+            format_func=lambda ts: (
+                f"{session_names[ts]} — "
+                f"{pd.to_datetime(str(ts), format='%Y%m%d%H%M'):%Y-%m-%d %H:%M}"
+            ),
         )
         laps = laps[laps["session_timestamp"] == session_ts]
 
@@ -81,12 +76,8 @@ with st.sidebar:
     # remembered teams entered in this race, but keep remembering the others
     # so they reappear when a race they did enter is selected.
     memory = st.session_state.setdefault("teams_memory", [])
-    teams = st.multiselect(
-        "Teams", team_options, default=[t for t in memory if t in team_options]
-    )
-    st.session_state["teams_memory"] = [
-        t for t in memory if t not in team_options
-    ] + teams
+    teams = st.multiselect("Teams", team_options, default=[t for t in memory if t in team_options])
+    st.session_state["teams_memory"] = [t for t in memory if t not in team_options] + teams
     in_teams = in_class[in_class["team"].isin(teams)]
 
     car_options = sorted(in_teams["number"].dropna().unique(), key=car_sort_key)
@@ -111,8 +102,7 @@ selected = in_cars[in_cars["driver_name"].isin(drivers)]
 shown = selected
 if exclude_pits:
     shown = selected[
-        selected["crossing_finish_line_in_pit"].isna()
-        & selected["pit_time_seconds"].isna()
+        selected["crossing_finish_line_in_pit"].isna() & selected["pit_time_seconds"].isna()
     ]
 
 if len(cars) == 1:
@@ -129,9 +119,7 @@ if shown.empty:
 lap_min = int(selected["lap_number"].min())
 lap_max = int(selected["lap_number"].max())
 if lap_max > lap_min:
-    zoom_lo, zoom_hi = st.slider(
-        "Lap range", lap_min, lap_max, (lap_min, lap_max)
-    )
+    zoom_lo, zoom_hi = st.slider("Lap range", lap_min, lap_max, (lap_min, lap_max))
 else:
     zoom_lo, zoom_hi = lap_min, lap_max
 
@@ -161,9 +149,7 @@ stint_break = (
 visible["seg"] = stint_break.fillna(True).astype("int64").cumsum()
 visible["lap_time_fmt"] = visible["lap_time_seconds"].map(fmt_laptime)
 
-car_color = alt.Color(
-    "number:N", title="Car", sort=[n for n in car_options if n in cars]
-)
+car_color = alt.Color("number:N", title="Car", sort=[n for n in car_options if n in cars])
 
 line = (
     alt.Chart(visible)
@@ -175,9 +161,7 @@ line = (
             scale=x_scale,
             axis=alt.Axis(format="d", tickMinStep=1),
         ),
-        y=alt.Y(
-            "lap_time_seconds:Q", title="Lap time (s)", scale=alt.Scale(zero=False)
-        ),
+        y=alt.Y("lap_time_seconds:Q", title="Lap time (s)", scale=alt.Scale(zero=False)),
         color=car_color,
         detail="seg:N",
         tooltip=[
@@ -252,9 +236,7 @@ if not bands.empty:
             color=alt.Color(
                 "flag:N",
                 title="Flag",
-                scale=alt.Scale(
-                    domain=list(FLAG_COLORS), range=list(FLAG_COLORS.values())
-                ),
+                scale=alt.Scale(domain=list(FLAG_COLORS), range=list(FLAG_COLORS.values())),
             ),
             tooltip=[
                 alt.Tooltip("flag", title="Flag"),
@@ -262,9 +244,7 @@ if not bands.empty:
             ],
         )
     )
-cars_layer = (
-    alt.layer(line, pit_rules, pit_hover) if not pit_stops.empty else line
-)
+cars_layer = alt.layer(line, pit_rules, pit_hover) if not pit_stops.empty else line
 if layers:
     chart = alt.layer(layers[0], cars_layer).resolve_scale(color="independent")
 else:

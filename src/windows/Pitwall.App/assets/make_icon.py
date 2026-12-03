@@ -5,6 +5,7 @@ distinct from Excel's green. The .ico is committed; rerun this only to change th
 
     uv run python src/windows/Pitwall.App/assets/make_icon.py
 """
+
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -16,8 +17,8 @@ FONT_CANDIDATES = [
     Path("C:/Windows/Fonts/arialbd.ttf"),
 ]
 
-BG = (22, 32, 42, 255)        # graphite
-ACCENT = (225, 6, 0, 255)     # signal red
+BG = (22, 32, 42, 255)  # graphite
+ACCENT = (225, 6, 0, 255)  # signal red
 WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 
@@ -42,8 +43,9 @@ def draw(size: int = 1024) -> Image.Image:
         for col in range(cells):
             x0 = pad + col * cell
             y0 = band_top + row * band_h / 2
-            d.rectangle([x0, y0, x0 + cell, y0 + band_h / 2],
-                        fill=WHITE if (row + col) % 2 == 0 else BLACK)
+            d.rectangle(
+                [x0, y0, x0 + cell, y0 + band_h / 2], fill=WHITE if (row + col) % 2 == 0 else BLACK
+            )
     d.rectangle([0, band_top - size * 0.035, size, band_top - size * 0.005], fill=ACCENT)
 
     # the "P", centred in the space above the accent line
@@ -55,7 +57,9 @@ def draw(size: int = 1024) -> Image.Image:
     d.text((x, y), "P", font=f, fill=WHITE)
 
     mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([pad, pad, size - pad, size - pad], radius=radius, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [pad, pad, size - pad, size - pad], radius=radius, fill=255
+    )
     img.putalpha(mask)
     return img
 

@@ -10,8 +10,12 @@ derived numeric/datetime companion ready for modeling and plotting:
 durations and wall-clock times become float seconds (`<col>_seconds`),
 gaps become seconds plus a laps-down count (`<col>_seconds`, `<col>_laps`),
 and `session_timestamp` becomes a `session_datetime`.
+
+    uv run imsa-aggregate                       # data/raw/Results -> data/processed
+    uv run imsa-aggregate --raw X --out Y
 """
 
+import argparse
 import gzip
 import json
 import re
@@ -43,8 +47,15 @@ DEFAULT_RANK = 2
 # lap data is redundant with the cumulative hour-dir time cards
 SKIP_DIRS = ("rmon csv and replay", "csv and replay")
 
-KEY_COLUMNS = ["season", "series", "event", "session", "session_type",
-               "session_timestamp", "source_status"]
+KEY_COLUMNS = [
+    "season",
+    "series",
+    "event",
+    "session",
+    "session_type",
+    "session_timestamp",
+    "source_status",
+]
 
 DRIVER_FIELDS = {
     "FIRSTNAME": "firstname",
@@ -77,8 +88,9 @@ problems: list[str] = []
 
 # helpers
 
+
 def strip_index_prefix(name):
-    """Convert '01_IMSA Weathertech....' -> 'IMSA WeatherTech...' """
+    """Convert '01_IMSA Weathertech....' -> 'IMSA WeatherTech...'"""
     head, _, tail = name.partition("_")
     return tail if head.isdigit() and tail else name
 
@@ -90,8 +102,7 @@ def slug(text):
 
 def read_csv(path, **kwargs):
     """Alkamel CSVs: semicolon-delimited, BOM, trailing ';', padded headers."""
-    df = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str,
-                     compression="gzip", **kwargs)
+    df = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str, compression="gzip", **kwargs)
     df.columns = [c.strip() for c in df.columns]
     df = df.loc[:, [c for c in df.columns if c and not c.startswith("Unnamed")]]
     df = df.apply(lambda s: s.str.strip() if s.dtype == "object" else s)
@@ -108,6 +119,7 @@ def normalize_columns(df):
 
 
 # time preprocessing — raw strings stay, numeric companions are added
+
 
 def parse_duration(value):
     """'46.279', '1:35.446', "1:00'27.736", '2:40:11.281' -> float seconds.
@@ -201,9 +213,12 @@ def last_lap_seconds(df, lap_times):
     works for mid-race hourly standings)."""
     if lap_times is None or "laps" not in df.columns:
         return float("nan")
-    return df.merge(lap_times, how="left",
-                    left_on=LAP_MATCH_KEYS + ["laps"],
-                    right_on=LAP_MATCH_KEYS + ["lap_number"])["lap_time_seconds"]
+    return df.merge(
+        lap_times,
+        how="left",
+        left_on=LAP_MATCH_KEYS + ["laps"],
+        right_on=LAP_MATCH_KEYS + ["lap_number"],
+    )["lap_time_seconds"]
 
 
 def add_time_columns(name, df, lap_times=None):
@@ -223,17 +238,26 @@ def add_time_columns(name, df, lap_times=None):
             insert_after(df, column, f"{column}_laps", laps_down.astype("Int64"))
             insert_after(df, column, f"{column}_seconds", seconds)
     if "session_timestamp" in df.columns:
-        insert_after(df, "session_timestamp", "session_datetime",
-                     pd.to_datetime(df["session_timestamp"], format="%Y%m%d%H%M",
-                                    errors="coerce"))
+        insert_after(
+            df,
+            "session_timestamp",
+            "session_datetime",
+            pd.to_datetime(df["session_timestamp"], format="%Y%m%d%H%M", errors="coerce"),
+        )
     if "time_utc_seconds" in df.columns:
-        insert_after(df, "time_utc_seconds", "time_utc",
-                     pd.to_datetime(pd.to_numeric(df["time_utc_seconds"], errors="coerce"),
-                                    unit="s", errors="coerce"))
+        insert_after(
+            df,
+            "time_utc_seconds",
+            "time_utc",
+            pd.to_datetime(
+                pd.to_numeric(df["time_utc_seconds"], errors="coerce"), unit="s", errors="coerce"
+            ),
+        )
     return df
 
 
 # discovery & selection
+
 
 class FileInfo(NamedTuple):
     path: Path
@@ -310,13 +334,13 @@ def hour_of(relative_path):
     return None
 
 
-def discover():
+def discover(raw_dir=RAW_DIR):
     infos = []
-    for path in sorted(RAW_DIR.rglob("*.gz")):
-        rel = path.relative_to(RAW_DIR)
+    for path in sorted(raw_dir.rglob("*.gz")):
+        rel = path.relative_to(raw_dir)
         if len(rel.parts) < 5 or any(p.lower() in SKIP_DIRS for p in rel.parts):
             continue
-        family = classify(path.name[:-len(".gz")])
+        family = classify(path.name[: -len(".gz")])
         if family is None:
             continue
         meta, session_type = session_meta(rel)
@@ -324,8 +348,11 @@ def discover():
             problems.append(f"{rel}: unrecognized championship directory")
             continue
         status, rank = file_status(path.name)
-        infos.append(FileInfo(path, family, status, rank, hour_of(rel),
-                              Path(*rel.parts[:4]), meta, session_type))
+        infos.append(
+            FileInfo(
+                path, family, status, rank, hour_of(rel), Path(*rel.parts[:4]), meta, session_type
+            )
+        )
     return infos
 
 
@@ -338,8 +365,9 @@ def select_files(infos):
     groups = defaultdict(list)
     for info in infos:
         groups[(info.session_dir, info.family, info.hour)].append(info)
-    best = [min(g, key=lambda i: (-i.rank, len(i.path.parts), i.path.name))
-            for g in groups.values()]
+    best = [
+        min(g, key=lambda i: (-i.rank, len(i.path.parts), i.path.name)) for g in groups.values()
+    ]
 
     selected, laps_by_session = [], defaultdict(list)
     for info in best:
@@ -353,10 +381,12 @@ def select_files(infos):
     return sorted(selected, key=lambda i: i.path)
 
 
-
 def add_keys(df, info, session_type=None):
-    values = {**info.meta, "session_type": session_type or info.session_type,
-              "source_status": info.status}
+    values = {
+        **info.meta,
+        "session_type": session_type or info.session_type,
+        "source_status": info.status,
+    }
     for position, column in enumerate(KEY_COLUMNS):
         df.insert(position, column, values[column])
 
@@ -366,8 +396,11 @@ def extract_drivers(df):
     base = df[KEY_COLUMNS + ["NUMBER"]].rename(columns={"NUMBER": "number"})
     frames = []
     for spot in range(1, 7):
-        columns = {f"DRIVER{spot}_{src}": dst for src, dst in DRIVER_FIELDS.items()
-                   if f"DRIVER{spot}_{src}" in df.columns}
+        columns = {
+            f"DRIVER{spot}_{src}": dst
+            for src, dst in DRIVER_FIELDS.items()
+            if f"DRIVER{spot}_{src}" in df.columns
+        }
         if not columns:
             continue
         drivers = pd.concat([base, df[list(columns)].rename(columns=columns)], axis=1)
@@ -390,8 +423,14 @@ def parse_results(info):
     drivers = extract_drivers(df)
     drop_columns(df, r"DRIVER\d.*|DRIVER_\d|\*Extra.*|GROUP|DIVISION")
     normalize_columns(df)
-    df.rename(columns={old: new for old, new in RESULTS_RENAMES.items()
-                       if old in df.columns and new not in df.columns}, inplace=True)
+    df.rename(
+        columns={
+            old: new
+            for old, new in RESULTS_RENAMES.items()
+            if old in df.columns and new not in df.columns
+        },
+        inplace=True,
+    )
     table = "qualifying_results" if qualifying else "race_results"
     return {table: df, "drivers": drivers}
 
@@ -432,24 +471,26 @@ def parse_pit_stops(info):
     rows = []
     for entry in read_json(info.path).get("pit_stop_analysis", []):
         for stop in entry.get("pit_stops", []):
-            rows.append({
-                "number": str(entry.get("number", "")),
-                "team": entry.get("team"),
-                "class": entry.get("class"),
-                "vehicle": entry.get("vehicle"),
-                "manufacturer": entry.get("manufacturer"),
-                "pit_number": stop.get("pit_number"),
-                "in_time": stop.get("in_time"),
-                "out_time": stop.get("out_time"),
-                "in_driver_firstname": stop.get("in_driver_firstname"),
-                "in_driver_surname": stop.get("in_driver_surname"),
-                "in_driver_number": stop.get("in_driver_number"),
-                "out_driver_firstname": stop.get("out_driver_firstname"),
-                "out_driver_surname": stop.get("out_driver_surname"),
-                "out_driver_number": stop.get("out_driver_number"),
-                "pit_time": stop.get("pit_time"),
-                "total_pit_time": stop.get("total_pit_time"),
-            })
+            rows.append(
+                {
+                    "number": str(entry.get("number", "")),
+                    "team": entry.get("team"),
+                    "class": entry.get("class"),
+                    "vehicle": entry.get("vehicle"),
+                    "manufacturer": entry.get("manufacturer"),
+                    "pit_number": stop.get("pit_number"),
+                    "in_time": stop.get("in_time"),
+                    "out_time": stop.get("out_time"),
+                    "in_driver_firstname": stop.get("in_driver_firstname"),
+                    "in_driver_surname": stop.get("in_driver_surname"),
+                    "in_driver_number": stop.get("in_driver_number"),
+                    "out_driver_firstname": stop.get("out_driver_firstname"),
+                    "out_driver_surname": stop.get("out_driver_surname"),
+                    "out_driver_number": stop.get("out_driver_number"),
+                    "pit_time": stop.get("pit_time"),
+                    "total_pit_time": stop.get("total_pit_time"),
+                }
+            )
     if not rows:
         return {}
     df = pd.DataFrame(rows)
@@ -497,9 +538,12 @@ UNIQUE_KEYS = {
 }
 
 
-def aggregate():
-    selected = select_files(discover())
-    print(f"Parsing {len(selected)} files from {RAW_DIR}/")
+def aggregate(raw_dir=RAW_DIR, out_dir=OUT_DIR):
+    """Parse every selected file under `raw_dir` and write one CSV per table to `out_dir`.
+    Returns the tables written (name -> DataFrame)."""
+    problems.clear()
+    selected = select_files(discover(raw_dir))
+    print(f"Parsing {len(selected)} files from {raw_dir}/")
 
     tables = defaultdict(list)
     for info in selected:
@@ -508,7 +552,7 @@ def aggregate():
                 if not df.empty:
                     tables[name].append(df)
         except Exception as err:
-            problems.append(f"{info.path.relative_to(RAW_DIR)}: {err}")
+            problems.append(f"{info.path.relative_to(raw_dir)}: {err}")
 
     merged = {}
     for name, frames in tables.items():
@@ -525,23 +569,45 @@ def aggregate():
     lap_times = None
     if "laps" in merged:
         merged["laps"] = add_time_columns("laps", merged["laps"])
-        lap_times = (merged["laps"][LAP_MATCH_KEYS + ["lap_number", "lap_time_seconds"]]
-                     .drop_duplicates(subset=LAP_MATCH_KEYS + ["lap_number"]))
+        lap_times = merged["laps"][
+            LAP_MATCH_KEYS + ["lap_number", "lap_time_seconds"]
+        ].drop_duplicates(subset=LAP_MATCH_KEYS + ["lap_number"])
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     print()
     for name, df in sorted(merged.items()):
         if name != "laps":
             df = add_time_columns(name, df, lap_times)
-        df.to_csv(OUT_DIR / f"{name}.csv", index=False)
-        print(f"  {name + '.csv':24} {len(df):>9,} rows   "
-              f"seasons {df['season'].min()}-{df['season'].max()}")
+            merged[name] = df
+        df.to_csv(out_dir / f"{name}.csv", index=False)
+        print(
+            f"  {name + '.csv':24} {len(df):>9,} rows   "
+            f"seasons {df['season'].min()}-{df['season'].max()}"
+        )
 
     if problems:
         print(f"\n{len(problems)} problem(s) flagged:")
         for note in problems:
             print(f"  - {note}")
 
+    return merged
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Build tidy CSVs from the mirrored results.")
+    parser.add_argument(
+        "--raw",
+        type=Path,
+        default=RAW_DIR,
+        help="mirrored Results folder (default data/raw/Results)",
+    )
+    parser.add_argument(
+        "--out", type=Path, default=OUT_DIR, help="output folder (default data/processed)"
+    )
+    args = parser.parse_args(argv)
+    aggregate(args.raw, args.out)
+    return 1 if problems else 0
+
 
 if __name__ == "__main__":
-    aggregate()
+    raise SystemExit(main())
