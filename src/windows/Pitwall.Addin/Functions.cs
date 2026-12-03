@@ -19,8 +19,14 @@ namespace Pitwall.Addin
     /// </summary>
     public static class Functions
     {
-        [ExcelFunction(Name = "PW.Live", Description = "Latest journal value for a car + channel")]
-        public static object Live(string car, string channel)
+        private const string Category = "Pitwall";
+        private const string CarHelp = "car number as HH shows it, e.g. \"96\" (text); \"*\" for session-wide channels";
+        private const string ChannelHelp = "journal channel, e.g. \"lap\", \"last_lap_s\", \"energy_lap\" (see docs/api.md)";
+
+        [ExcelFunction(Name = "PW.Live", Category = Category, Description = "Latest journal value for a car + channel")]
+        public static object Live(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = ChannelHelp)] string channel)
         {
             JournalReader reader = AddIn.Reader;
             if (reader == null) return ExcelError.ExcelErrorNA;
@@ -39,8 +45,11 @@ namespace Pitwall.Addin
         ///
         /// where B1 = MJ per lap, B2 = MJ per full stint (from the BoP sheet).
         /// </summary>
-        [ExcelFunction(Name = "PW.EnergyEst", Description = "Estimated stint energy for a car (MODEL, not telemetry)")]
-        public static object EnergyEst(string car, double energyPerLap, double stintEnergy,
+        [ExcelFunction(Name = "PW.EnergyEst", Category = Category, Description = "Estimated stint energy for a car (MODEL, not telemetry)")]
+        public static object EnergyEst(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "MJ burned per lap (BoP)")] double energyPerLap,
+            [ExcelArgument(Description = "MJ allowed per full stint (BoP)")] double stintEnergy,
             [ExcelArgument(Description = "remaining (MJ) | pct | used | laps | stintlap")] object field)
         {
             JournalReader reader = AddIn.Reader;
@@ -62,8 +71,11 @@ namespace Pitwall.Addin
         /// Use PW.EnergyEst instead when you always want the model (e.g. a rival, even if a stray
         /// measured value exists); use PW.Energy when you want "the real thing if we have it".
         /// </summary>
-        [ExcelFunction(Name = "PW.Energy", Description = "Energy remaining - real HH telemetry if flowing, else the estimate")]
-        public static object Energy(string car, double energyPerLap, double stintEnergy,
+        [ExcelFunction(Name = "PW.Energy", Category = Category, Description = "Energy remaining - real HH telemetry if flowing, else the estimate")]
+        public static object Energy(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "MJ burned per lap (BoP), for the estimate")] double energyPerLap,
+            [ExcelArgument(Description = "MJ allowed per full stint (BoP)")] double stintEnergy,
             [ExcelArgument(Description = "remaining (MJ) | pct")] object field)
         {
             JournalReader reader = AddIn.Reader;
@@ -80,8 +92,8 @@ namespace Pitwall.Addin
         ///
         ///   =IFERROR(PW.EnergySource("96"), "")     ' put next to the PW.Energy cell as a badge
         /// </summary>
-        [ExcelFunction(Name = "PW.EnergySource", Description = "Energy provenance: HH (telemetry) | EST (estimate) | NONE")]
-        public static object EnergySrc(string car)
+        [ExcelFunction(Name = "PW.EnergySource", Category = Category, Description = "Energy provenance: HH (telemetry) | EST (estimate) | NONE")]
+        public static object EnergySrc([ExcelArgument(Description = CarHelp)] string car)
         {
             JournalReader reader = AddIn.Reader;
             if (reader == null) return EnergySource.None;
@@ -100,8 +112,10 @@ namespace Pitwall.Addin
         ///
         /// Blanks (#N/A) when offline or the car has no measured energy yet.
         /// </summary>
-        [ExcelFunction(Name = "PW.EnergyLaps", Description = "Laps of running left from a car's MEASURED energy remaining")]
-        public static object EnergyLaps(string car, double burnPerLap,
+        [ExcelFunction(Name = "PW.EnergyLaps", Category = Category, Description = "Laps of running left from a car's MEASURED energy remaining")]
+        public static object EnergyLaps(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "MJ burned per lap")] double burnPerLap,
             [ExcelArgument(Description = "reserve MJ to keep in hand (default 0)")] object reserve)
         {
             JournalReader reader = AddIn.Reader;
@@ -119,8 +133,10 @@ namespace Pitwall.Addin
         ///   =IFERROR(PW.PitBy("96", $B$1), "")            ' e.g. 47  -> pit by lap 47
         ///   =IFERROR(PW.PitBy("96", $B$1, 40), "")        ' keep 40 MJ in reserve
         /// </summary>
-        [ExcelFunction(Name = "PW.PitBy", Description = "Lap a car must pit by, from its MEASURED energy remaining")]
-        public static object PitBy(string car, double burnPerLap,
+        [ExcelFunction(Name = "PW.PitBy", Category = Category, Description = "Lap a car must pit by, from its MEASURED energy remaining")]
+        public static object PitBy(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "MJ burned per lap")] double burnPerLap,
             [ExcelArgument(Description = "reserve MJ to keep in hand (default 0)")] object reserve)
         {
             JournalReader reader = AddIn.Reader;
@@ -144,8 +160,10 @@ namespace Pitwall.Addin
         /// Blanks (#N/A) when offline or the window is too short; #VALUE! for an unknown stat.
         /// Only numeric channels accumulate history (flags/clock strings never will).
         /// </summary>
-        [ExcelFunction(Name = "PW.Stat", Description = "Windowed statistic over a car+channel's recent history")]
-        public static object Stat(string car, string channel,
+        [ExcelFunction(Name = "PW.Stat", Category = Category, Description = "Windowed statistic over a car+channel's recent history")]
+        public static object Stat(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = ChannelHelp)] string channel,
             [ExcelArgument(Description = "last|first|mean|median|min|max|range|std|var|slope|delta|count|sum")] string stat,
             [ExcelArgument(Description = "window: number of most-recent samples; blank = all retained")] object window,
             [ExcelArgument(Description = "TRUE = green-flag laps only (no yellow/red laps, no in/out laps); blank = all")] object greenOnly)
@@ -164,8 +182,10 @@ namespace Pitwall.Addin
         ///   =IFERROR(PW.ClassCar("GTD", 3), "")   -> "96"
         /// Blank (#N/A) when no car holds that place or the feed is down.
         /// </summary>
-        [ExcelFunction(Name = "PW.ClassCar", Description = "Car number at a position within a class")]
-        public static object ClassCar(string cls, double position)
+        [ExcelFunction(Name = "PW.ClassCar", Category = Category, Description = "Car number at a position within a class")]
+        public static object ClassCar(
+            [ExcelArgument(Name = "class", Description = "class as HH names it, e.g. \"GTD\", \"GTP\"")] string cls,
+            [ExcelArgument(Description = "position within the class, 1 = class leader")] double position)
         {
             JournalReader reader = AddIn.Reader;
             if (reader == null) return ExcelError.ExcelErrorNA;
@@ -174,7 +194,7 @@ namespace Pitwall.Addin
                 () => new ClassCarObservable(reader, cls, pos));
         }
 
-        [ExcelFunction(Name = "PW.Status", Description = "Feed status: LIVE / STALE / OFFLINE")]
+        [ExcelFunction(Name = "PW.Status", Category = Category, Description = "Feed status: LIVE / STALE / OFFLINE")]
         public static object Status()
         {
             JournalReader reader = AddIn.Reader;
@@ -183,7 +203,7 @@ namespace Pitwall.Addin
                 () => new StatusObservable(reader, ageMode: false));
         }
 
-        [ExcelFunction(Name = "PW.Age", Description = "Seconds since the feed last updated")]
+        [ExcelFunction(Name = "PW.Age", Category = Category, Description = "Seconds since the feed last updated")]
         public static object Age()
         {
             JournalReader reader = AddIn.Reader;
@@ -198,7 +218,7 @@ namespace Pitwall.Addin
         /// .xll - run Install-Pitwall.ps1); if it returns text, the add-in is healthy and the
         /// text tells you whether a feed is reaching it. A plain snapshot (press F9 to refresh).
         /// </summary>
-        [ExcelFunction(Name = "PW.Diag", Description = "Self-check: version, status, journal path")]
+        [ExcelFunction(Name = "PW.Diag", Category = Category, Description = "Self-check: version, status, journal path")]
         public static object Diag()
         {
             JournalReader reader = AddIn.Reader;

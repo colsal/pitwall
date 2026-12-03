@@ -171,7 +171,7 @@ namespace Pitwall.Addin
             return new Unsubscriber(() => { lock (_subLock) _tickSubscribers.Remove(callback); });
         }
 
-        private void NotifyTick()
+        internal void NotifyTick()   // internal: tests drive the clock by hand
         {
             Action[] subs;
             lock (_subLock) subs = _tickSubscribers.ToArray();   // snapshot: a callback may unsubscribe mid-fan-out

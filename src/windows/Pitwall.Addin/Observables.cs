@@ -1,144 +1,81 @@
 using System;
-using System.Globalization;
 using ExcelDna.Integration;
 
 namespace Pitwall.Addin
 {
-    // Excel-DNA's ExcelAsyncUtil.Observe takes an IExcelObservable and marshals
-    // OnNext calls onto Excel's thread for us - so these can push from any thread.
-    //
-    // Each observable subscribes to JournalReader's single shared clock (reader.OnTick)
-    // rather than owning a timer, so the cost of a live workbook is one timer total.
-
     /// <summary>
-    /// Pushes the latest value for one "car|channel" key into a cell. Polls once a
-    /// second and only emits on a real change, so a quiet channel costs nothing.
-    /// When the feed is OFFLINE it emits #N/A so the cell's IFERROR blanks it -
-    /// a dead feed must never leave a frozen number looking live.
+    /// The push mechanism behind every PW.* cell. Excel-DNA's ExcelAsyncUtil.Observe subscribes
+    /// once per distinct call; we hook that subscription to JournalReader's single shared clock
+    /// (reader.OnTick), so a workbook full of live cells costs one timer in total.
+    ///
+    /// Each tick the subclass's <see cref="Compute"/> produces the cell's value from the reader;
+    /// the base class pushes it only when it changed, so a quiet channel costs nothing and Excel
+    /// isn't asked to recalculate for nothing. Compute must be a pure read and must return #N/A
+    /// (ExcelError.ExcelErrorNA) when there's nothing honest to show - in particular when the feed
+    /// is OFFLINE, so a dead feed never leaves a frozen number looking live; the sheet's IFERROR
+    /// then blanks the cell.
     /// </summary>
-    internal class ValueObservable : IExcelObservable
+    internal abstract class TickObservable : IExcelObservable
     {
-        private readonly JournalReader _reader;
-        private readonly string _key;
+        protected readonly JournalReader Reader;
 
-        public ValueObservable(JournalReader reader, string key)
-        {
-            _reader = reader;
-            _key = key;
-        }
+        protected TickObservable(JournalReader reader) { Reader = reader; }
+
+        /// <summary>The cell's value right now. Internal so tests can call it directly.</summary>
+        internal abstract object Compute();
 
         public IDisposable Subscribe(IExcelObserver observer)
         {
             object last = null;
             bool hasLast = false;
-
-            void Push()
-            {
-                object next;
-                if (_reader.IsOffline) next = ExcelError.ExcelErrorNA;
-                else if (_reader.TryGetByKey(_key, out JournalReader.Cell cell)) next = cell.Value;
-                else next = ExcelError.ExcelErrorNA;
-
-                if (hasLast && Equals(next, last)) return;   // unchanged -> stay quiet
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
-        }
-    }
-
-    /// <summary>
-    /// Pushes a live ENERGY ESTIMATE for one car (see EnergyModel - this is a model, not
-    /// telemetry). Each tick it reads the car's observed lap and stint-start lap from the
-    /// feed, derives laps-this-stint, and runs the strategist's per-stint / per-lap energy
-    /// numbers through the model. Emits only on change; blanks (#N/A) when the feed is
-    /// OFFLINE or the car hasn't reported a lap yet, so a dead feed never shows a frozen
-    /// estimate. Pure read - never writes to the workbook.
-    /// </summary>
-    internal class EnergyEstObservable : IExcelObservable
-    {
-        private readonly JournalReader _reader;
-        private readonly string _car;
-        private readonly string _field;
-        private readonly double _energyPerLap;
-        private readonly double _stintEnergy;
-
-        public EnergyEstObservable(JournalReader reader, string car, double energyPerLap, double stintEnergy, string field)
-        {
-            _reader = reader;
-            _car = car;
-            _energyPerLap = energyPerLap;
-            _stintEnergy = stintEnergy;
-            _field = (field ?? "remaining").Trim().ToLowerInvariant();
-        }
-
-        public IDisposable Subscribe(IExcelObserver observer)
-        {
-            object last = null;
-            bool hasLast = false;
+            object gate = new object();
 
             void Push()
             {
                 object next = Compute();
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
+                lock (gate)   // first push (thread pool) can race the first clock tick
+                {
+                    if (hasLast && Equals(next, last)) return;
+                    last = next;
+                    hasLast = true;
+                }
                 observer.OnNext(next);
             }
 
-            return _reader.OnTick(Push);
+            return Reader.OnTick(Push);
         }
 
-        private object Compute()
+        protected static readonly object NA = ExcelError.ExcelErrorNA;
+    }
+
+    /// <summary>PW.Live: the latest raw value of one car + channel, as text.</summary>
+    internal sealed class ValueObservable : TickObservable
+    {
+        private readonly string _key;
+
+        public ValueObservable(JournalReader reader, string key) : base(reader) { _key = key; }
+
+        internal override object Compute()
         {
-            if (_reader.IsOffline) return ExcelError.ExcelErrorNA;
-            if (!TryReadDouble("lap", out double lap)) return ExcelError.ExcelErrorNA;   // no lap yet -> nothing to estimate
-
-            // HH broadcasts the lap each stint started on; absent it (e.g. pre-first-pit
-            // or a feed without stint messages) we treat the green flag as the start.
-            double startLap = TryReadDouble("stint_start_lap", out double sl) ? sl : 1.0;
-            double lapsThisStint = Math.Max(0, lap - startLap + 1);
-
-            if (!EnergyModel.TryEstimate(lapsThisStint, _energyPerLap, _stintEnergy, out EnergyModel.Estimate e))
-                return ExcelError.ExcelErrorNA;
-
-            switch (_field)
-            {
-                case "pct":                            return Math.Round(e.RemainingPct, 4);
-                case "used": case "used_mj":           return Math.Round(e.UsedMj, 3);
-                case "laps": case "laps_left":         return Math.Round(e.LapsRemaining, 2);
-                case "stintlap": case "laps_this_stint": return lapsThisStint;
-                default:                               return Math.Round(e.RemainingMj, 3);   // "remaining"
-            }
-        }
-
-        private bool TryReadDouble(string channel, out double val)
-        {
-            val = 0;
-            if (!_reader.TryGetByKey(_reader.Key(_car, channel), out JournalReader.Cell cell)) return false;
-            return double.TryParse(cell.Value, NumberStyles.Any, CultureInfo.InvariantCulture, out val);
+            if (Reader.IsOffline) return NA;
+            return Reader.TryGetByKey(_key, out JournalReader.Cell cell) ? cell.Value : NA;
         }
     }
 
     /// <summary>
-    /// Pushes a windowed STATISTIC over one (car, channel)'s recent numeric history - the
-    /// World-B primitive behind PW.Stat (rolling mean, trend, spread, etc). Each tick it
-    /// snapshots the last N samples from the reader and runs a pure Series reducer. Emits on
-    /// change only; blanks (#N/A) when the feed is OFFLINE or the window is too short, and
-    /// returns #VALUE! for an unknown stat name so a typo surfaces instead of quietly blanking.
-    /// Pure read - never writes to the workbook.
+    /// PW.Stat: a windowed statistic over one (car, channel)'s recent numeric history, optionally
+    /// green-flag laps only. #N/A while the window is too short; #VALUE! for an unknown stat name,
+    /// so a typo surfaces instead of quietly blanking.
     /// </summary>
-    internal class StatObservable : IExcelObservable
+    internal sealed class StatObservable : TickObservable
     {
-        private readonly JournalReader _reader;
         private readonly string _car, _channel, _stat;
         private readonly int _window;
         private readonly bool _greenOnly;
 
         public StatObservable(JournalReader reader, string car, string channel, string stat, int window,
-                              bool greenOnly = false)
+                              bool greenOnly = false) : base(reader)
         {
-            _reader = reader;
             _car = car;
             _channel = channel;
             _stat = stat;
@@ -146,273 +83,178 @@ namespace Pitwall.Addin
             _greenOnly = greenOnly;
         }
 
-        public IDisposable Subscribe(IExcelObserver observer)
+        internal override object Compute()
         {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                object next = Compute();
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
-        }
-
-        private object Compute()
-        {
-            if (_reader.IsOffline) return ExcelError.ExcelErrorNA;
-            double[] xs = _reader.History(_car, _channel, _window, _greenOnly);
+            if (Reader.IsOffline) return NA;
+            double[] xs = Reader.History(_car, _channel, _window, _greenOnly);
             switch (Series.Reduce(_stat, xs, out double v))
             {
                 case Series.Result.Ok:          return v;
-                case Series.Result.UnknownStat: return ExcelError.ExcelErrorValue;   // typo in the stat name
-                default:                        return ExcelError.ExcelErrorNA;      // not enough data yet
+                case Series.Result.UnknownStat: return ExcelError.ExcelErrorValue;
+                default:                        return NA;
             }
         }
     }
 
-    /// <summary>
-    /// Pushes the car number currently at a class position (PW.ClassCar). Emits on change
-    /// only, so a rival-table row re-points itself the moment positions swap. Blanks (#N/A)
-    /// when the feed is OFFLINE or nobody holds that place. Pure read.
-    /// </summary>
-    internal class ClassCarObservable : IExcelObservable
+    /// <summary>PW.ClassCar: the car at a position within a class, so rival tables fill themselves.</summary>
+    internal sealed class ClassCarObservable : TickObservable
     {
-        private readonly JournalReader _reader;
         private readonly string _class;
         private readonly int _position;
 
-        public ClassCarObservable(JournalReader reader, string cls, int position)
+        public ClassCarObservable(JournalReader reader, string cls, int position) : base(reader)
         {
-            _reader = reader;
             _class = cls;
             _position = position;
         }
 
-        public IDisposable Subscribe(IExcelObserver observer)
+        internal override object Compute()
         {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                object next = _reader.IsOffline ? null : _reader.ClassCarAt(_class, _position);
-                next = next ?? ExcelError.ExcelErrorNA;
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
+            if (Reader.IsOffline) return NA;
+            return (object)Reader.ClassCarAt(_class, _position) ?? NA;
         }
     }
 
-    /// <summary>
-    /// Pushes a car's BEST-AVAILABLE energy remaining: real HH telemetry (the measured
-    /// energy_remaining_mj channel) when it's flowing, otherwise the modelled estimate - the same
-    /// number swaps under the cell the instant telemetry appears. field: "remaining" (MJ, default)
-    /// | "pct". Provenance is decided by the shared EnergySource resolver, so PW.EnergySource always
-    /// describes exactly which of the two this returned. Blanks (#N/A) when neither is available.
-    /// Pure read - never writes to the workbook.
-    /// </summary>
-    internal class EnergyObservable : IExcelObservable
+    /// <summary>PW.Status / PW.Age: feed health from the plugin's heartbeat. Thresholds come
+    /// from JournalReader so "OFFLINE" here is exactly the point where live cells blank.</summary>
+    internal sealed class StatusObservable : TickObservable
     {
-        private readonly JournalReader _reader;
+        private readonly bool _ageMode;
+
+        public StatusObservable(JournalReader reader, bool ageMode) : base(reader) { _ageMode = ageMode; }
+
+        internal override object Compute()
+        {
+            double age = Reader.HeartbeatAgeSeconds;
+            if (_ageMode) return double.IsInfinity(age) ? NA : Math.Round(age, 1);
+            return age > JournalReader.OfflineAfterSeconds ? "OFFLINE"
+                 : age <= JournalReader.StaleAfterSeconds ? "LIVE"
+                 : "STALE";
+        }
+    }
+
+    // ---- energy model (MJ, from the event's BoP numbers) -----------------------------------
+    // These predate HH's own energy feed (energy_* channels, % of tank) and work in MJ from the
+    // strategist's BoP figures. The race workbook now reads HH's % channels directly through
+    // PW.Live / PW.Stat; these remain for MJ-based sheets and for cars without telemetry.
+
+    /// <summary>PW.EnergyEst: modelled stint energy from laps this stint x BoP energy per lap.</summary>
+    internal sealed class EnergyEstObservable : TickObservable
+    {
         private readonly string _car, _field;
         private readonly double _energyPerLap, _stintEnergy;
 
-        public EnergyObservable(JournalReader reader, string car, double energyPerLap, double stintEnergy, string field)
+        public EnergyEstObservable(JournalReader reader, string car, double energyPerLap, double stintEnergy,
+                                   string field) : base(reader)
         {
-            _reader = reader;
             _car = car;
             _energyPerLap = energyPerLap;
             _stintEnergy = stintEnergy;
             _field = (field ?? "remaining").Trim().ToLowerInvariant();
         }
 
-        public IDisposable Subscribe(IExcelObserver observer)
+        internal override object Compute()
         {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                object next = Compute();
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
-        }
-
-        private object Compute()
-        {
-            switch (EnergySource.Resolve(_reader, _car))
-            {
-                case EnergyKind.Measured: return Measured();
-                case EnergyKind.Estimated: return Estimated();
-                default: return ExcelError.ExcelErrorNA;
-            }
-        }
-
-        // Real telemetry: use the measured MJ directly; derive pct against the strategist's stint
-        // allocation (HH's own remaining-MJ telemetry carries no percentage).
-        private object Measured()
-        {
-            _reader.TryGetFreshDouble(_car, "energy_remaining_mj", JournalReader.StaleAfterSeconds, out double remain);
-            if (_field == "pct")
-            {
-                if (!(_stintEnergy > 0)) return ExcelError.ExcelErrorNA;
-                return Math.Round(Math.Max(0, Math.Min(1, remain / _stintEnergy)), 4);
-            }
-            return Math.Round(remain, 3);
-        }
-
-        // No telemetry: model it from laps-this-stint and the BoP numbers (same math as PW.EnergyEst).
-        private object Estimated()
-        {
-            if (!TryRead("lap", out double lap)) return ExcelError.ExcelErrorNA;
-            double startLap = TryRead("stint_start_lap", out double sl) ? sl : 1.0;
-            double lapsThisStint = Math.Max(0, lap - startLap + 1);
-
+            if (Reader.IsOffline) return NA;
+            if (!LapsThisStint(Reader, _car, out double lapsThisStint)) return NA;
             if (!EnergyModel.TryEstimate(lapsThisStint, _energyPerLap, _stintEnergy, out EnergyModel.Estimate e))
-                return ExcelError.ExcelErrorNA;
-            return _field == "pct" ? Math.Round(e.RemainingPct, 4) : Math.Round(e.RemainingMj, 3);
+                return NA;
+
+            switch (_field)
+            {
+                case "pct":                              return Math.Round(e.RemainingPct, 4);
+                case "used": case "used_mj":             return Math.Round(e.UsedMj, 3);
+                case "laps": case "laps_left":           return Math.Round(e.LapsRemaining, 2);
+                case "stintlap": case "laps_this_stint": return lapsThisStint;
+                default:                                 return Math.Round(e.RemainingMj, 3);
+            }
         }
 
-        private bool TryRead(string channel, out double val) => _reader.TryGetDouble(_car, channel, out val);
+        /// <summary>lap - stint_start_lap + 1. HH's stint_lap only updates on in/out laps, so it
+        /// isn't used; with no stint start yet (first stint) the race start counts as lap 1.</summary>
+        internal static bool LapsThisStint(JournalReader reader, string car, out double laps)
+        {
+            laps = 0;
+            if (!reader.TryGetDouble(car, "lap", out double lap)) return false;
+            double start = reader.TryGetDouble(car, "stint_start_lap", out double sl) ? sl : 1.0;
+            laps = Math.Max(0, lap - start + 1);
+            return true;
+        }
     }
 
-    /// <summary>
-    /// Pushes a car's energy provenance flag: "HH" (real telemetry) / "EST" (estimate) / "NONE".
-    /// Shares the EnergySource resolver with EnergyObservable so the flag and the value agree.
-    /// </summary>
-    internal class EnergySourceObservable : IExcelObservable
+    /// <summary>PW.Energy: measured MJ (energy_remaining_mj) while fresh, else the model.
+    /// Provenance comes from the EnergySource resolver shared with PW.EnergySource.</summary>
+    internal sealed class EnergyObservable : TickObservable
     {
-        private readonly JournalReader _reader;
+        private readonly string _car, _field;
+        private readonly double _energyPerLap, _stintEnergy;
+
+        public EnergyObservable(JournalReader reader, string car, double energyPerLap, double stintEnergy,
+                                string field) : base(reader)
+        {
+            _car = car;
+            _energyPerLap = energyPerLap;
+            _stintEnergy = stintEnergy;
+            _field = (field ?? "remaining").Trim().ToLowerInvariant();
+        }
+
+        internal override object Compute()
+        {
+            switch (EnergySource.Resolve(Reader, _car))
+            {
+                case EnergyKind.Measured:
+                    Reader.TryGetFreshDouble(_car, "energy_remaining_mj", JournalReader.StaleAfterSeconds, out double mj);
+                    if (_field != "pct") return Math.Round(mj, 3);
+                    return _stintEnergy > 0 ? Math.Round(Math.Max(0, Math.Min(1, mj / _stintEnergy)), 4) : NA;
+
+                case EnergyKind.Estimated:
+                    if (!EnergyEstObservable.LapsThisStint(Reader, _car, out double laps)) return NA;
+                    if (!EnergyModel.TryEstimate(laps, _energyPerLap, _stintEnergy, out EnergyModel.Estimate e))
+                        return NA;
+                    return _field == "pct" ? Math.Round(e.RemainingPct, 4) : Math.Round(e.RemainingMj, 3);
+
+                default:
+                    return NA;
+            }
+        }
+    }
+
+    /// <summary>PW.EnergySource: "HH" / "EST" / "NONE", always agreeing with PW.Energy.</summary>
+    internal sealed class EnergySourceObservable : TickObservable
+    {
         private readonly string _car;
 
-        public EnergySourceObservable(JournalReader reader, string car)
-        {
-            _reader = reader;
-            _car = car;
-        }
+        public EnergySourceObservable(JournalReader reader, string car) : base(reader) { _car = car; }
 
-        public IDisposable Subscribe(IExcelObserver observer)
-        {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                object next = EnergySource.Label(EnergySource.Resolve(_reader, _car));
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
-        }
+        internal override object Compute() => EnergySource.Label(EnergySource.Resolve(Reader, _car));
     }
 
-    /// <summary>
-    /// Pushes a pit-window forecast for one car from its MEASURED energy remaining (the raw
-    /// energy_remaining_mj channel). field: "laps" (laps of running left) | "pitby" (the lap
-    /// the car must pit by). Reads the live remaining-MJ (and, for pitby, the current lap),
-    /// runs the pure PitModel, and emits only on change. Blanks (#N/A) when the feed is OFFLINE
-    /// or the car has no measured energy yet, so a dead feed never shows a frozen forecast.
-    /// Pure read - never writes to the workbook.
-    /// </summary>
-    internal class PitObservable : IExcelObservable
+    /// <summary>PW.EnergyLaps / PW.PitBy: runway from measured energy_remaining_mj and a burn rate.</summary>
+    internal sealed class PitObservable : TickObservable
     {
-        private readonly JournalReader _reader;
         private readonly string _car, _field;
         private readonly double _burnPerLap, _reserve;
 
         public PitObservable(JournalReader reader, string car, double burnPerLap, double reserve, string field)
+            : base(reader)
         {
-            _reader = reader;
             _car = car;
             _burnPerLap = burnPerLap;
             _reserve = reserve;
             _field = field;
         }
 
-        public IDisposable Subscribe(IExcelObserver observer)
+        internal override object Compute()
         {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                object next = Compute();
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
-        }
-
-        private object Compute()
-        {
-            if (_reader.IsOffline) return ExcelError.ExcelErrorNA;
-            if (!_reader.TryGetDouble(_car, "energy_remaining_mj", out double remain))
-                return ExcelError.ExcelErrorNA;   // no measured energy for this car yet
+            if (Reader.IsOffline) return NA;
+            if (!Reader.TryGetDouble(_car, "energy_remaining_mj", out double remain)) return NA;
 
             if (_field == "laps")
                 return PitModel.TryLapsOnEnergy(remain, _burnPerLap, _reserve, out double laps)
-                    ? (object)Math.Round(laps, 2) : ExcelError.ExcelErrorNA;
+                    ? Math.Round(laps, 2) : NA;
 
-            // "pitby" needs the car's current lap to project the pit-by lap number.
-            if (!_reader.TryGetDouble(_car, "lap", out double lap)) return ExcelError.ExcelErrorNA;
-            return PitModel.TryPitByLap(lap, remain, _burnPerLap, _reserve, out double pitBy)
-                ? (object)pitBy : ExcelError.ExcelErrorNA;
-        }
-    }
-
-    /// <summary>
-    /// Pushes feed status ("LIVE"/"STALE"/"OFFLINE") or heartbeat age in seconds.
-    /// Polls once a second; only emits on change (age changes every second, status
-    /// only on a transition). Thresholds come from JournalReader so they match the
-    /// OFFLINE point that blanks the live cells.
-    /// </summary>
-    internal class StatusObservable : IExcelObservable
-    {
-        private readonly JournalReader _reader;
-        private readonly bool _ageMode;
-
-        public StatusObservable(JournalReader reader, bool ageMode)
-        {
-            _reader = reader;
-            _ageMode = ageMode;
-        }
-
-        public IDisposable Subscribe(IExcelObserver observer)
-        {
-            object last = null;
-            bool hasLast = false;
-
-            void Push()
-            {
-                double age = _reader.HeartbeatAgeSeconds;
-                object next = _ageMode
-                    ? (double.IsInfinity(age) ? (object)ExcelError.ExcelErrorNA : Math.Round(age, 1))
-                    : age > JournalReader.OfflineAfterSeconds ? "OFFLINE"
-                    : age <= JournalReader.StaleAfterSeconds ? "LIVE"
-                    : "STALE";
-
-                if (hasLast && Equals(next, last)) return;
-                last = next; hasLast = true;
-                observer.OnNext(next);
-            }
-
-            return _reader.OnTick(Push);
+            if (!Reader.TryGetDouble(_car, "lap", out double lap)) return NA;
+            return PitModel.TryPitByLap(lap, remain, _burnPerLap, _reserve, out double pitBy) ? pitBy : NA;
         }
     }
 }

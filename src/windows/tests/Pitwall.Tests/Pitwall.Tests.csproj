@@ -18,6 +18,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- Interfaces and error values only (IExcelObservable, ExcelError): no Excel needed. -->
+    <PackageReference Include="ExcelDna.Integration" Version="1.8.0" />
   </ItemGroup>
 
   <!-- Pure source under test, linked from the two projects + Shared. -->
@@ -32,6 +34,7 @@
     <Compile Include="..\..\Pitwall.Addin\Series.cs"                  Link="src\Series.cs" />
     <Compile Include="..\..\Pitwall.Addin\PitModel.cs"               Link="src\PitModel.cs" />
     <Compile Include="..\..\Pitwall.Addin\EnergySource.cs"           Link="src\EnergySource.cs" />
+    <Compile Include="..\..\Pitwall.Addin\Observables.cs"            Link="src\Observables.cs" />
     <Compile Include="..\..\Pitwall.App\Setup\*.cs"                  LinkBase="src\App" />
   </ItemGroup>
 
