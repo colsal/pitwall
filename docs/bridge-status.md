@@ -1,6 +1,6 @@
 # Pitwall Bridge — Status & Handoff
 
-_Living status doc. Last substantive update: 2026-12-02._
+_Living status doc. Last substantive update: 2026-12-03._
 _Doc map: [`docs/README.md`](README.md). Task contract: [`bridge-development-plan.md`](bridge-development-plan.md). Read this first when resuming._
 
 > **At a glance:** Phase-1 bridge is **proven end-to-end against real HH data** (T5/T6 done,
@@ -64,6 +64,32 @@ powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
 # Uninstall (removes registration + env var):
 src\windows\tools\Install-Pitwall.cmd -Uninstall
 ```
+
+## Resolved 2026-12-03
+- **Real energy flows from HH.** On the engineer's custom Indianapolis replay
+  (`data/WeatherTech_Championship_Indianapolis_Race.hhreplay`), HH fills energy for every GT car
+  once the championship configuration is **NA Al Kamel**. Picking it once didn't always work;
+  switching to IMSA and back to NA Al Kamel, then reloading, did. `ReadFuelRemainingFromTelemetry`
+  stayed False. **The order of loads matters** (from the plugin's discovery logs): energy appeared
+  only after the same HH process had first tried the replay with *IMSA Enhanced RMon Timing* (which
+  ends at once with no cars), then reloaded it with *Al Kamel V2 North America*. A fresh HH start
+  straight into Al Kamel V2 NA gives no energy, even from the file. HH-side behaviour, not ours. The
+  IMSA-then-NA-Al-Kamel workaround is confirmed reliable (user, 2026-12-03). The plugin's `StintUIUpdateMessage` energy rows (`energy_stint_start`,
+  `energy_used_stint`, `energy_avg_lap/green_lap/yellow_lap`, all % of tank) land in the journal
+  (session `2026-12-03_110624`).
+- **Workbook v3.** Plain financial-model look (Calibri 10, no fills, blue = input). GT tab: energy
+  left; per-lap burn = override if typed, else the mean of the last 4 green laps (1, 2, 3, then 4
+  as they come), else a typed starting estimate; reserve; laps we can still run (rounded down);
+  pit-by lap; time we can still run (laps × 4-lap green pace). "Stint" is labelled "since last pit
+  stop". The BoP/MJ estimate (`PW.Energy`) and the "makes the finish" row are off the sheet.
+- **Never use yellow laps for burn.** v3's first cut fell back to HH's all-laps average before the
+  first green lap; under a caution start that's ~0.7%/lap vs ~2% green, so it showed 130 laps.
+- **Derived `energy_lap` (add-in).** `JournalReader` turns HH's cumulative `energy_used_stint` into
+  per-lap burn, held until that lap's time arrives so it carries the lap's own flag/in/out tag (HH
+  writes energy before lap state). A drop in the total = new stint. Read with
+  `PW.Stat(car,"energy_lap","mean",4,TRUE)`. Checked on Indy car 96: laps 1–5 yellow skipped, then
+  1.80 → 2.05 → 2.10 → 2.15%. Tests: 61 green.
+- Still to do for R1: the ±15% mileage table.
 
 ## Resolved 2026-12-02
 - **One-click Pitwall icon + bare-minimum two-tab workbook (R0).** Tested end to end: icon → setup
