@@ -50,6 +50,10 @@ LAP_COLUMNS = [
     "flag_at_fl",
 ]
 
+# Bump when the parquet cache's contents change (columns, types, null handling): a cache
+# written by older code is then rebuilt instead of silently served.
+LAPS_CACHE_VERSION = 2
+
 TABLES = (
     "race_results",
     "qualifying_results",
@@ -110,14 +114,20 @@ class Store:
         return df.loc[mask].reset_index(drop=True)
 
     def laps_parquet(self) -> Path:
-        """Parquet mirror of laps.csv, rebuilt when missing or older than the CSV."""
+        """Parquet mirror of laps.csv, rebuilt when missing, older than the CSV, or written
+        by an older LAPS_CACHE_VERSION."""
         csv_path = self._require("laps")
-        pq_path = self.cache_dir / "laps.parquet"
+        pq_path = self.cache_dir / f"laps-v{LAPS_CACHE_VERSION}.parquet"
         if not pq_path.exists() or pq_path.stat().st_mtime < csv_path.stat().st_mtime:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
+            for old in self.cache_dir.glob("laps*.parquet"):
+                old.unlink(missing_ok=True)
             header = pd.read_csv(csv_path, nrows=0).columns
             # Types go to the parser itself: casting after parsing would turn '021' into '21'.
+            # Empty fields must read as null, as pandas.read_csv does: pyarrow's default keeps
+            # them as "" in string columns, and then `.isna()` checks (pit laps) match nothing.
             options = pacsv.ConvertOptions(
+                strings_can_be_null=True,
                 include_columns=[c for c in LAP_COLUMNS if c in header],
                 column_types={c: pa.string() for c in STR_DTYPES if c in header},
             )

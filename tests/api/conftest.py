@@ -20,7 +20,17 @@ KEYS = {
 }
 
 
-def _lap(number, lap, seconds, flag="GF", pit=None, driver="Ann Lee", cls="GS", team="Team A"):
+def _lap(
+    number,
+    lap,
+    seconds,
+    flag="GF",
+    pit=None,
+    driver="Ann Lee",
+    cls="GS",
+    team="Team A",
+    in_pit=None,
+):
     return {
         **KEYS,
         "number": number,
@@ -28,7 +38,9 @@ def _lap(number, lap, seconds, flag="GF", pit=None, driver="Ann Lee", cls="GS", 
         "lap_number": lap,
         "lap_time": f"{seconds}",
         "lap_time_seconds": seconds,
-        "crossing_finish_line_in_pit": None,
+        # Like the real archive: "B" on in-laps, empty otherwise. Keep at least one "B" so
+        # the column is a string column with blanks (an all-empty column hides null bugs).
+        "crossing_finish_line_in_pit": in_pit,
         "pit_time_seconds": pit,
         "driver_name": driver,
         "team": team,
@@ -44,7 +56,7 @@ def write_processed(root: Path) -> Path:
     laps = [
         _lap("44", 1, 120.0, "FCY"),
         _lap("44", 2, 91.0),
-        _lap("44", 3, 92.0),
+        _lap("44", 3, 92.0, in_pit="B"),
         _lap("44", 4, 140.0, "GF", pit=45.0, driver="Bo Ray"),
         _lap("44", 5, 90.5, driver="Bo Ray"),
         _lap("021", 1, 125.0, "FCY", team="Team B"),

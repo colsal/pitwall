@@ -3,8 +3,10 @@
     uv run pitwall-workbook            # or: uv run python -m pitwall_workbook
 
 Tabs (requirement R0 in docs/strategist-requirements.md):
-  GT      visible  session, inputs, our GT car, energy, laps and time to the pit stop
-  GS      visible  session, inputs, our GS car
+  GT      visible  session, inputs, our GT car, energy, laps and time to the pit stop,
+                   mileage spread (R1), rivals in class (R2)
+  GS      visible  session, inputs (fuel typed by hand), our GS car, to the pit stop,
+                   mileage spread (R1)
   Config  hidden   shared settings (rolling-average window) and the add-in self-check
 
 Every live cell calls the Pitwall Excel add-in and is IFERROR-wrapped, so it blanks when the
@@ -33,9 +35,31 @@ TABS: dict[str, tuple[str, str, list[Section]]] = {
     "GT": (
         "96",
         "gt",
-        [s.header, s.session, s.car_input, s.energy_inputs, s.our_car, s.energy, s.to_the_stop],
+        [
+            s.header,
+            s.session,
+            s.car_input,
+            s.energy_inputs,
+            s.our_car,
+            s.energy,
+            s.to_the_stop,
+            s.mileage_spread,
+            s.rivals,
+        ],
     ),
-    "GS": ("95", "gs", [s.header, s.session, s.car_input, s.our_car, s.gs_fuel_note]),
+    "GS": (
+        "95",
+        "gs",
+        [
+            s.header,
+            s.session,
+            s.car_input,
+            s.fuel_inputs,
+            s.our_car,
+            s.to_the_stop,
+            s.mileage_spread,
+        ],
+    ),
 }
 
 DEFAULT_WINDOW = 4  # laps; strategist's standing rule
