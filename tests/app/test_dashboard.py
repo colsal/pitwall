@@ -22,6 +22,11 @@ def test_dashboard_renders_a_race(data_dir):
     at.sidebar.multiselect[0].select("Team A").run()  # pick a team -> chart for its car
     assert not at.exception, at.exception
     assert any("#44" in s.value for s in at.subheader)
+    # The subheader renders before the laps are filtered: check laps actually survive the
+    # default filters ("Exclude pit in/out laps" on). Laps 1, 2, 5 of #44; 3 is an in-lap
+    # and 4 an out-lap.
+    assert not [i.value for i in at.info], [i.value for i in at.info]
+    assert at.metric[0].value == "3"
 
 
 def test_dashboard_without_data_explains(tmp_path, monkeypatch):

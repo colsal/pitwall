@@ -215,3 +215,115 @@ def test_feed_down_blanks_everything_live(book, tmp_path):
 
 def test_stub_returns_na_for_unknown_values():
     assert Feed().functions()["PWLIVE"]("1", "x") is NA
+
+
+# ---- R1: mileage spread -----------------------------------------------------------------
+
+
+def row_of(ws, label) -> int:
+    """Row number of the first cell in column A holding `label`."""
+    for row in ws.iter_rows(max_col=1):
+        if row[0].value == label:
+            return row[0].row
+    raise KeyError(label)
+
+
+def spread(book, tab: str, feed: Feed, tmp_path, **inputs) -> dict[float, dict[str, object]]:
+    """Mileage change -> {per lap, laps, pit by, time} from the tab's spread table."""
+    ws = book.wb[tab]
+    at = cells_by_label(ws)
+    for label, value in inputs.items():
+        ws[at[label]] = value
+    top = row_of(ws, "Mileage") + 1
+    values = calculate(book.wb, feed, tmp_path)
+    out = {}
+    for r in range(top, top + 13):
+        m = ws[f"A{r}"].value
+        out[m] = {
+            key: values.get(f"{tab}!{col}{r}")
+            for key, col in (("per lap", "B"), ("laps", "C"), ("pit by", "D"), ("time", "E"))
+        }
+    return out
+
+
+def test_spread_has_thirteen_steps_from_minus_to_plus_15(book):
+    ws = book.wb["GT"]
+    top = row_of(ws, "Mileage") + 1
+    steps = [ws[f"A{r}"].value for r in range(top, top + 13)]
+    assert steps == pytest.approx([i * 0.025 for i in range(-6, 7)])
+
+
+def test_gt_spread_from_live_energy(book, tmp_path):
+    s = spread(book, "GT", race_feed(), tmp_path)
+    assert s[0]["laps"] == 37  # same as "Laps we can still run"
+    assert s[0.15]["laps"] == 42  # 74.2 x 1.15 / 2.0 = 42.7
+    assert s[-0.15]["laps"] == 31  # 74.2 x 0.85 / 2.0 = 31.5
+    assert s[0.15]["per lap"] == pytest.approx(0.02 / 1.15)
+    assert s[0.15]["pit by"] == 54
+    assert s[-0.15]["time"] == pytest.approx(31 * 90 / 86400)
+
+
+def test_gt_spread_blank_when_feed_down(book, tmp_path):
+    s = spread(book, "GT", race_feed(online=False), tmp_path)
+    assert all(v == "" for row in s.values() for v in row.values())
+
+
+def test_gs_spread_from_typed_fuel(book, tmp_path):
+    """The requirement's own example: 10 left at 1 a lap -> 8 / 10 / 11 laps."""
+    feed = Feed(
+        live={("95", "lap"): "20"},
+        stats={("95", "last_lap_s", "mean"): 100.0},
+    )
+    s = spread(book, "GS", feed, tmp_path, **{"Fuel left": 10, "Fuel per lap": 1})
+    assert (s[-0.15]["laps"], s[0]["laps"], s[0.15]["laps"]) == (8, 10, 11)
+    assert s[0.15]["pit by"] == 31
+    assert s[0]["time"] == pytest.approx(10 * 100 / 86400)
+
+
+def test_gs_spread_blank_until_fuel_is_typed(book, tmp_path):
+    s = spread(book, "GS", Feed(live={("95", "lap"): "20"}), tmp_path)
+    assert all(row["laps"] == "" for row in s.values())
+
+
+# ---- R2: rivals in class ----------------------------------------------------------------
+
+
+def rival_feed() -> Feed:
+    """GTD: car 57 leads (40% left, 2.0%/lap, 1:32 pace, lap 30); we (96) are P2."""
+    feed = race_feed()
+    feed.classes = {("GTD", 1): "57", ("GTD", 2): CAR}
+    feed.live |= {
+        ("57", "lap"): "30",
+        ("57", "energy_stint_start"): "100",
+        ("57", "energy_used_stint"): "60",
+    }
+    feed.stats |= {("57", "energy_lap", "mean"): 2.0, ("57", "last_lap_s", "mean"): 92.0}
+    return feed
+
+
+def rival_rows(book, feed: Feed, tmp_path) -> list[list[object]]:
+    ws = book.wb["GT"]
+    top = row_of(ws, "P1")
+    values = calculate(book.wb, feed, tmp_path)
+    return [[values.get(f"GT!{c}{r}") for c in "ABCDEFGHIJKLM"] for r in range(top, top + 3)]
+
+
+def test_rivals_lap_and_time_with_range(book, tmp_path):
+    p1, p2, p3 = rival_rows(book, rival_feed(), tmp_path)
+    place, car, lap, left, burn, pace, lap_minus, lap_now, lap_plus, *times, plus_one = p1
+    assert (place, car, lap) == ("P1", "57", 30)
+    assert left == pytest.approx(0.40)
+    assert burn == pytest.approx(0.02)
+    assert (lap_minus, lap_now, lap_plus) == (47, 50, 53)  # 17 / 20 / 23 laps
+    assert times == pytest.approx([17 * 92 / 86400, 20 * 92 / 86400, 23 * 92 / 86400])
+    assert plus_one == pytest.approx(0.05)  # 21 laps x 2.0 / 40 - 1
+    assert p2[1] == CAR and p2[7] == 49  # our row agrees with "Pit by lap"
+    assert all(v == "" for v in p3[1:])  # nobody at P3
+
+
+def test_rival_without_energy_data_stays_blank(book, tmp_path):
+    feed = rival_feed()
+    del feed.live[("57", "energy_used_stint")]
+    p1 = rival_rows(book, feed, tmp_path)[0]
+    assert p1[1] == "57" and p1[2] == 30
+    assert all(v == "" for v in p1[3:4] + p1[6:]), p1

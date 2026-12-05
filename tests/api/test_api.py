@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from imsa_api.app import create_app
 
-from .conftest import BASE, write_journal
+from .conftest import BASE, write_journal, write_processed
 
 
 def test_health_and_races(client):
@@ -35,7 +35,7 @@ def test_laps_filters(client):
     car = client.get(f"{BASE}/laps", params={"car": "021"}).json()
     assert {lap["number"] for lap in car} == {"021"}
     green = client.get(f"{BASE}/laps", params={"car": "44", "green_only": True}).json()
-    assert [lap["lap_number"] for lap in green] == [2, 3, 5]  # no yellow, no pit lap
+    assert [lap["lap_number"] for lap in green] == [2, 5]  # no yellow, no pit in/out lap
 
 
 def test_pace_ranks_within_class_on_green_laps(client):
@@ -94,3 +94,30 @@ def test_without_data_the_api_says_how_to_get_it(tmp_path):
         "journal": None,
         "cars": 0,
     }
+
+
+def test_store_laps_read_blanks_as_missing_like_pandas(tmp_path):
+    """The parquet cache must agree with pandas.read_csv on empty fields: consumers test
+    pit laps with `.isna()`, and an empty string there would hide every lap."""
+    import pandas as pd
+
+    from imsa_api.store import Store
+
+    data_dir = write_processed(tmp_path)
+    laps = Store(data_dir).laps(2025, "mpc", "Indy RC")
+    raw = pd.read_csv(data_dir / "laps.csv", dtype={"number": "string"})
+    assert (laps["crossing_finish_line_in_pit"] == "B").sum() == 1
+    assert laps["crossing_finish_line_in_pit"].isna().sum() == (
+        raw["crossing_finish_line_in_pit"].isna().sum()
+    )
+
+
+def test_store_rebuilds_a_cache_from_an_older_version(tmp_path):
+    from imsa_api.store import Store
+
+    store = Store(write_processed(tmp_path))
+    store.cache_dir.mkdir(parents=True)
+    stale = store.cache_dir / "laps.parquet"
+    stale.write_bytes(b"not parquet")
+    assert store.laps(2025, "mpc", "Indy RC")["crossing_finish_line_in_pit"].isna().any()
+    assert not stale.exists()

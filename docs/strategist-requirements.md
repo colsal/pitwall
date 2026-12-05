@@ -50,7 +50,14 @@ to be a totally new Excel workbook all of our calcs will pull into. One tab for 
 
 ---
 
-## R1 — Our car: fuel-mileage table ("what if we run at X?") 📝
+## R1 — Our car: fuel-mileage table ("what if we run at X?") 🛠
+
+**Built (2026-12-05):** "Mileage spread" section on **both** tabs (`sections.mileage_spread`):
+13 rows −15% … +15% mileage, columns per lap / whole laps / pit-by lap / time. GT starts from
+the live energy left, reserve and burn (override → 4-lap green average → starting estimate), so
+its 0% row equals "To the pit stop". GS has no fuel telemetry: new blue inputs **Fuel left**,
+**Fuel per lap**, **Reserve** (any unit, as long as both match), plus "To the pit stop" on GS.
+Time = laps × today's green pace on every row (lap-time cost of saving still open, below).
 
 **As asked (2026-12-01), in order:**
 1. "Energy per lap. If, for example, we have 10% fuel left and we're running 1% per lap, I want to
@@ -90,7 +97,15 @@ plumbing only.
 
 ---
 
-## R2 — Competitors: how far can every other car go? 📝
+## R2 — Competitors: how far can every other car go? 🛠
+
+**Built (2026-12-05), GT tab, "Rivals in class":** inputs **Class** (default `GTD`) and
+**Mileage range ±** (default 15%, same meaning as R1). One row per class place P1–P25 via
+`PW.ClassCar`: car, lap, energy left, green burn, green pace, then **last lap before they pit**
+and **time they can still run**, each at −range / as now / +range, and **"+1 lap needs"** = the
+mileage gain that buys one more full lap (orange when it's inside the range — the "visual").
+Our car's row is bold. Blank for any car without energy data, so it can't be checked on the
+recorded replays (no energy in them) — still needs the live/energy-bearing session test below.
 
 **As asked (2026-12-01):** "We want to know how far other cars can go to, what lap they can go to
 AND how much time they can last (we always need what lap and the time they can go). He should be

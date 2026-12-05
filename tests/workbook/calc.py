@@ -38,6 +38,8 @@ class Feed:
     live: dict[tuple[str, str], str] = field(default_factory=dict)
     # (car, channel, stat) -> value; the window and green flag aren't modelled here
     stats: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    # (class, place in class) -> car number
+    classes: dict[tuple[str, int], str] = field(default_factory=dict)
     online: bool = True
 
     def functions(self) -> dict:
@@ -51,8 +53,14 @@ class Feed:
                 return NA
             return self.stats.get((str(_arg(car)), str(_arg(channel)), str(_arg(how))), NA)
 
+        def pw_classcar(cls, position):
+            if not self.online:
+                return NA
+            return self.classes.get((str(_arg(cls)), int(_arg(position))), NA)
+
         return {
             "PWLIVE": pw_live,
+            "PWCLASSCAR": pw_classcar,
             "PWSTAT": pw_stat,
             "PWSTATUS": lambda: "LIVE" if self.online else NA,
             "PWAGE": lambda: 1.0 if self.online else NA,

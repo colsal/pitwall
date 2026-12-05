@@ -3,7 +3,9 @@
 Look: a plain financial model. Calibri 10, no fills, a thin rule under each section heading,
 numbers right-aligned. Blue text marks an input the strategist types; black is a formula.
 
-Every tab is three columns: A label, B value, C note. Sections write rows top to bottom.
+Most sections are three columns: A label, B value, C note (notes spill right over the empty
+cells beside them). Tables (the mileage spread, the rival table) run on across D, E, ...
+Sections write rows top to bottom.
 """
 
 from __future__ import annotations
@@ -11,9 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from openpyxl import Workbook
-from openpyxl.formatting.rule import CellIsRule
+from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, Side
-from openpyxl.utils import quote_sheetname
+from openpyxl.utils import get_column_letter, quote_sheetname
 from openpyxl.worksheet.worksheet import Worksheet
 
 # ---- house style -------------------------------------------------------------------------
@@ -40,8 +42,9 @@ PCT = "0.0%"
 PCT2 = "0.00%"
 INT = "0"
 TEXT = "@"
+SIGNED_PCT = "+0.0%;-0.0%;0.0%"
 
-COLUMN_WIDTHS = {"A": 34, "B": 13, "C": 52}
+COLUMN_WIDTHS = {"A": 34, "B": 13} | {get_column_letter(i): 11 for i in range(3, 14)}
 
 
 # ---- formula helpers ---------------------------------------------------------------------
@@ -98,10 +101,11 @@ class Tab:
     def car(self) -> str:
         return self.name("car")
 
-    def heading(self, text: str) -> None:
+    def heading(self, text: str, width: int = 3) -> None:
+        """Section title with a rule under it, `width` columns wide."""
         self.row += 1  # one blank row above each section
-        for col in "ABC":
-            self.ws[f"{col}{self.row}"].border = RULE
+        for i in range(1, width + 1):
+            self.ws[f"{get_column_letter(i)}{self.row}"].border = RULE
         self.ws[f"A{self.row}"].value = text
         self.ws[f"A{self.row}"].font = BOLD
         self.row += 1
@@ -130,6 +134,26 @@ class Tab:
             self.book.define(self.name(name), self.title, f"$B${r}")
         self.row += 1
         return f"B{r}"
+
+    def cells(self, values: list, fmts: list[str] | None = None, font: Font = BODY) -> int:
+        """Write one table row from column A across; returns its row number. Values may be
+        formulas; `fmts` gives a number format per value."""
+        r = self.row
+        for i, value in enumerate(values, start=1):
+            if value == "":
+                continue  # leave the cell empty
+            c = self.ws[f"{get_column_letter(i)}{r}"]
+            c.value, c.font = value, font
+            c.alignment = LEFT if i == 1 else RIGHT
+            if fmts:
+                c.number_format = fmts[i - 1]
+        self.row += 1
+        return r
+
+    def font_when(self, cells: str, condition: str, font: Font) -> None:
+        """Conditional text style (never fill) on a range; `condition` is written for the
+        range's top-left cell, as in Excel's "use a formula" rule."""
+        self.ws.conditional_formatting.add(cells, FormulaRule(formula=[condition], font=font))
 
     def text(self, text: str, cell: str | None = None, font: Font = GREY) -> None:
         """A free-standing note (default: column A of the next row)."""
