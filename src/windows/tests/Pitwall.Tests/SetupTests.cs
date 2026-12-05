@@ -144,11 +144,12 @@ namespace Pitwall.Tests
 
     internal sealed class FakeShortcuts : IShortcuts
     {
-        public readonly Dictionary<string, string> Links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public string ReadTarget(string lnk) => Links.TryGetValue(lnk, out string t) ? t : null;
+        public readonly Dictionary<string, ShortcutInfo> Links = new Dictionary<string, ShortcutInfo>(StringComparer.OrdinalIgnoreCase);
+        public ShortcutInfo Read(string lnk) => Links.TryGetValue(lnk, out ShortcutInfo l) ? l : null;
+        public string ReadTarget(string lnk) => Read(lnk)?.Target;
         public void Write(string lnk, string target, string d)
         {
-            Links[lnk] = target;
+            Links[lnk] = new ShortcutInfo(target, "");
             Directory.CreateDirectory(Path.GetDirectoryName(lnk));
             File.WriteAllText(lnk, target);    // so Uninstall can find and delete it
         }
@@ -215,6 +216,22 @@ namespace Pitwall.Tests
             Assert.Equal("workbook v1", File.ReadAllText(_layout.TemplateCopy));
             Assert.Equal(_layout.InstalledExe, _links.ReadTarget(_layout.DesktopShortcut));
             Assert.Equal(_layout.InstalledExe, _links.ReadTarget(_layout.StartMenuShortcut));
+        }
+
+        [Fact]
+        public void Shortcut_left_by_the_old_launcher_is_rewritten_without_its_arguments()
+        {
+            // What 2026-12-05 setup left on the Desktop: our exe, but the retired PowerShell
+            // launcher's arguments, so a double-click showed the usage text.
+            _links.Links[_layout.DesktopShortcut] = new ShortcutInfo(_layout.InstalledExe,
+                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"Start-Pitwall.ps1\"");
+            _links.Links[_layout.StartMenuShortcut] = new ShortcutInfo(_layout.InstalledExe, "");
+
+            var r = Run().Single(x => x.Step == "Shortcuts");
+
+            Assert.Equal(StepStatus.Changed, r.Status);
+            Assert.Equal(new ShortcutInfo(_layout.InstalledExe, ""), _links.Read(_layout.DesktopShortcut));
+            Assert.Equal(StepStatus.Ok, Run().Single(x => x.Step == "Shortcuts").Status);
         }
 
         [Fact]

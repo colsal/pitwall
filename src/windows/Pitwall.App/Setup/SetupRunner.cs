@@ -105,7 +105,7 @@ namespace Pitwall.App.Setup
             const string step = "Shortcuts";
             string target = _layout.InstalledExe;
             var stale = new[] { _layout.DesktopShortcut, _layout.StartMenuShortcut }
-                .Where(lnk => !string.Equals(_machine.Shortcuts.ReadTarget(lnk), target, StringComparison.OrdinalIgnoreCase))
+                .Where(lnk => !IsOurs(_machine.Shortcuts.Read(lnk), target))
                 .ToList();
             if (stale.Count == 0) return StepResult.Ok(step, "Desktop and Start menu");
             if (_apply)
@@ -113,6 +113,14 @@ namespace Pitwall.App.Setup
                     _machine.Shortcuts.Write(lnk, target, "Open the Pitwall race workbook");
             return StepResult.Changed(step, "Pitwall icon on the Desktop and in the Start menu");
         }
+
+        /// <summary>A shortcut is ours only if it runs the installed exe with no arguments: a
+        /// leftover argument (say, from the retired PowerShell launcher) would make the exe show
+        /// its usage instead of opening the workbook.</summary>
+        internal static bool IsOurs(ShortcutInfo link, string target) =>
+            link != null
+            && string.Equals(link.Target, target, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(link.Arguments);
 
         /// <summary>The add-in is built on Excel-DNA, which asks for .NET 6; this lets it run
         /// on any newer .NET the PC has instead of failing to load.</summary>

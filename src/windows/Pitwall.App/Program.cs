@@ -37,8 +37,12 @@ namespace Pitwall.App
 
             if (mode == Mode.Help)
             {
-                Report(console, Usage, error: false);
-                return 0;
+                bool asked = args[0].TrimStart('-', '/').ToLowerInvariant() is "help" or "h" or "?";
+                string text = asked ? Usage
+                    : $"Pitwall didn't understand \"{string.Join(" ", args)}\".\n\n{Usage}\n\n"
+                      + "To open the race workbook, start Pitwall.exe with no options.";
+                Report(console, text, error: !asked);
+                return asked ? 0 : 1;
             }
 
             try

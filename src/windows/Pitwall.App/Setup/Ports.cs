@@ -39,10 +39,16 @@ namespace Pitwall.App.Setup
     /// <summary>Windows .lnk shortcuts.</summary>
     public interface IShortcuts
     {
-        /// <summary>Target path of an existing shortcut, or null if absent/unreadable.</summary>
-        string ReadTarget(string lnkPath);
+        /// <summary>What an existing shortcut runs, or null if absent/unreadable.</summary>
+        ShortcutInfo Read(string lnkPath);
+
+        /// <summary>Create or overwrite a shortcut that runs <paramref name="targetPath"/> with
+        /// no arguments.</summary>
         void Write(string lnkPath, string targetPath, string description);
     }
+
+    /// <summary>A shortcut's target and arguments ("" when none).</summary>
+    public sealed record ShortcutInfo(string Target, string Arguments);
 
     /// <summary>All the edges together, so a runner can be built from one object.</summary>
     public sealed record Machine(IExcelRegistry Excel, IUserEnvironment Environment,

@@ -129,10 +129,14 @@ namespace Pitwall.App.Platform
     /// <summary>.lnk files via the Windows Script Host COM object (always present on Windows).</summary>
     internal sealed class ComShortcuts : IShortcuts
     {
-        public string ReadTarget(string lnkPath)
+        public ShortcutInfo Read(string lnkPath)
         {
             if (!File.Exists(lnkPath)) return null;
-            try { return (string)Shell().CreateShortcut(lnkPath).TargetPath; }
+            try
+            {
+                dynamic s = Shell().CreateShortcut(lnkPath);
+                return new ShortcutInfo((string)s.TargetPath ?? "", (string)s.Arguments ?? "");
+            }
             catch { return null; }
         }
 
@@ -141,6 +145,7 @@ namespace Pitwall.App.Platform
             Directory.CreateDirectory(Path.GetDirectoryName(lnkPath));
             dynamic s = Shell().CreateShortcut(lnkPath);
             s.TargetPath = targetPath;
+            s.Arguments = "";   // an older shortcut (e.g. the retired PowerShell launcher) may carry some
             s.WorkingDirectory = Path.GetDirectoryName(targetPath);
             s.IconLocation = targetPath + ",0";
             s.Description = description;
