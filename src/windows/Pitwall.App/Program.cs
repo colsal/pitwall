@@ -65,23 +65,17 @@ namespace Pitwall.App
                                        MessageBoxIcon.Question) != DialogResult.Yes)
                     return 0;
 
+                // .NET first: without it the add-in can't run, so there's no point installing
+                // anything. If he says no (or it fails), stop before changing a thing; the next
+                // launch asks again.
+                if (!console && mode is Mode.Launch or Mode.Setup && !EnsureRuntime(machine, log))
+                    return 1;
+
                 var runner = new SetupRunner(layout, machine, apply: mode != Mode.Check, choices: choices);
                 log.Write("start " + mode + " from " + layout.PayloadDir);
 
                 IReadOnlyList<StepResult> results = mode == Mode.Uninstall ? runner.Uninstall() : runner.Run();
                 foreach (StepResult r in results) log.Write(r.ToString());
-
-                // No .NET for the add-in: offer to install it, then check everything again.
-                if (!console && mode is Mode.Launch or Mode.Setup && RuntimeMissing(results))
-                {
-                    var (outcome, detail) = RuntimeInstaller.Offer(machine.Excel.ExcelIs64Bit, log.Write);
-                    log.Write(".NET install: " + outcome + (detail == null ? "" : " - " + detail));
-                    if (outcome == RuntimeInstaller.Outcome.Installed)
-                    {
-                        results = runner.Run();
-                        foreach (StepResult r in results) log.Write(r.ToString());
-                    }
-                }
 
                 bool failed = results.Any(r => r.Status == StepStatus.Failed);
                 if (mode == Mode.Launch && !failed)
@@ -103,8 +97,32 @@ namespace Pitwall.App
             }
         }
 
-        private static bool RuntimeMissing(IEnumerable<StepResult> results) =>
-            results.Any(r => r.Step == ".NET runtime" && r.Status == StepStatus.Failed);
+        /// <summary>True when Excel has a .NET runtime for the add-in, installing one if he agrees.
+        /// Otherwise explains that Pitwall stopped and returns false.</summary>
+        private static bool EnsureRuntime(Machine machine, Log log)
+        {
+            bool x64 = machine.Excel.ExcelIs64Bit;
+            if (machine.Runtimes.NetCoreMajor(x64) >= SetupRunner.RequiredNetMajor) return true;
+
+            var (outcome, detail) = RuntimeInstaller.Offer(x64, log.Write);
+            log.Write(".NET install: " + outcome + (detail == null ? "" : " - " + detail));
+            if (outcome == RuntimeInstaller.Outcome.Installed
+                && machine.Runtimes.NetCoreMajor(x64) >= SetupRunner.RequiredNetMajor)
+                return true;
+
+            string why = outcome switch
+            {
+                RuntimeInstaller.Outcome.Failed =>
+                    ".NET couldn't be installed (" + detail + "). Check the internet connection.",
+                RuntimeInstaller.Outcome.Installed =>
+                    ".NET was installed but Pitwall can't find it yet. Restart the PC.",
+                _ => ".NET wasn't installed.",
+            };
+            MessageBox.Show("Pitwall needs Microsoft .NET to run, so it stopped without changing anything.\n\n"
+                            + why + "\n\nOpen Pitwall again to install .NET and finish setting up.",
+                            "Pitwall needs .NET", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
 
         /// <summary>
         /// Delete the installed program folder (and the add-in copy in Home) once this process
