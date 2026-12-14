@@ -21,10 +21,11 @@ results archive for analysing past races.
 ## Screenshots
 
 **Live race data flowing into Excel.** HH Timing replaying a race (left) and the Pitwall
-workbook (right): energy left, laps until the pit stop, a fuel-mileage spread from −15% to +15%,
-and how far every rival in the class can go, all calculated live.
+workbook (right), half a screen wide: energy range and the min-stop window, an energy-change
+table from −15% to +15%, what a full-course yellow now would do, and how far every rival in the
+class can go, all calculated live.
 
-![HH Timing feeding the Pitwall workbook](docs/images/pitwall-live.png)
+![HH Timing feeding the Pitwall workbook](docs/images/botb_pitwall_example_screenshot_2.png)
 
 **Historical lap-time dashboard.** Lap times for a car across a race, with full-course-yellow
 periods shaded and pit stops marked.
