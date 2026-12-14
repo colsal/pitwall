@@ -1,7 +1,12 @@
 <!--
   Excel-DNA add-in descriptor. Packed into a single .xll on build.
   The strategist's workbook only ever calls the PW.* functions defined in Functions.cs.
+
+  RuntimeVersion + RollForward pick the .NET runtime Excel loads. Without them the Excel-DNA
+  host falls back to .NET 6 whenever a .NET 6 runtime is installed, and this net8 assembly then
+  fails to load ("Initialization [Error] No objects loaded from Pitwall.Addin" and #NAME? in
+  every PW.* cell). v8.0 + Major = .NET 8 if present, else the lowest newer runtime (e.g. 10).
 -->
-<DnaLibrary Name="Pitwall" xmlns="http://schemas.excel-dna.net/2011/12/dnalibrary">
+<DnaLibrary Name="Pitwall" RuntimeVersion="v8.0" RollForward="Major" xmlns="http://schemas.excel-dna.net/addin/2020/07/dnalibrary">
   <ExternalLibrary Path="Pitwall.Addin.dll" ExplicitExports="false" LoadFromBytes="true" Pack="true" />
 </DnaLibrary>
