@@ -173,7 +173,7 @@ def box_now(tab: Tab, top: int) -> int:
     for card, text, align, to in (
         ("A", "Stop cost", LEFT, None),
         ("B", "Class pos", RIGHT, None),
-        ("C", "Behind", RIGHT, "D"),
+        ("C", "Rejoin behind", RIGHT, "D"),
         ("E", "Ahead of", RIGHT, "F"),
     ):
         box(tab, card, hdr, text, font=GREY, to=to, align=align)
@@ -285,8 +285,9 @@ def fcy_block(tab: Tab, top: int) -> int:
     """P(at least one FCY) and the expected count, by horizon (cards A-F)."""
     heading(tab, top, "A", "F", "FCY odds (IMSA history)")
     hdr = top + 1
-    box(tab, "A", hdr, "Horizon", font=GREY, to="C", align=LEFT)
-    box(tab, "D", hdr, "P(≥1)", font=GREY)
+    box(tab, "A", hdr, "Horizon", font=GREY, to="B", align=LEFT)
+    box(tab, "C", hdr, "P(≥1)", font=GREY)
+    box(tab, "D", hdr, "90% range", font=GREY)
     box(tab, "E", hdr, "E[n]", font=GREY)
     box(tab, "F", hdr, "Min", font=GREY)
     horizons = [
@@ -294,14 +295,17 @@ def fcy_block(tab: Tab, top: int) -> int:
         ("Next 30 min", "30", None),
         ("Next 60 min", "60", None),
         (
-            '=IFERROR(IF(gt_stops=0,"Min-stop window: none",'
-            '"Min-stop window, laps "&gt_window_opens&"–"&gt_pit_by),"Min-stop window")',
+            '=IFERROR(IF(gt_stops=0,"Window: none",'
+            '"Window, laps "&gt_window_opens&"–"&gt_pit_by),"Window")',
             "st_win_to",
             "st_win_from",
         ),
-        ('=IFERROR("To our max lap ("&gt_pit_by&")","To our max lap")', "st_win_to", None),
+        ('=IFERROR("To max lap "&gt_pit_by,"To max lap")', "st_win_to", None),
         ("To the flag", "(st_end-st_t)", None),
     ]
+    # the band carries the track rate's 90% interval; E[n] is linear in that rate
+    lo = f"{odds.lookup('trk_lo', 'st_key')}/{odds.lookup('trk_rate', 'st_key')}"
+    hi = f"{odds.lookup('trk_hi', 'st_key')}/{odds.lookup('trk_rate', 'st_key')}"
     for i, (text, upto, since) in enumerate(horizons):
         r = hdr + 1 + i
         e = window_expected() if since else f"({odds.expected(upto, P)})"
@@ -313,9 +317,15 @@ def fcy_block(tab: Tab, top: int) -> int:
         p = f"1-EXP(-{e})"
         if since:  # no window when the car finishes on this tank
             p = f'IF(gt_stops=0,"",{p})'
-        box(tab, "A", r, text, font=BODY, to="C", align=LEFT)
-        box(tab, "D", r, f'=IFERROR({p},"")', PCT0, BOLD, name="p_win" if since else None)
-        box(tab, "E", r, f'=IFERROR({e},"")', "0.00")
+        n, pn = f"n{i + 1}", "p_win" if since else f"p{i + 1}"
+        band = (
+            f'=IFERROR(IF(ISNUMBER({tab.name(pn)}),TEXT(1-EXP(-{tab.name(n)}*{lo}),"0%")'
+            f'&"–"&TEXT(1-EXP(-{tab.name(n)}*{hi}),"0%"),""),"")'
+        )
+        box(tab, "A", r, text, font=BODY, to="B", align=LEFT)
+        box(tab, "C", r, f'=IFERROR({p},"")', PCT0, BOLD, name=pn)
+        box(tab, "D", r, band, TEXT, GREY)
+        box(tab, "E", r, f'=IFERROR({e},"")', "0.00", name=n)
         box(tab, "F", r, f'=IFERROR({minutes},"")', "0")
     r = hdr + 1 + len(horizons)
     saving = (
@@ -346,16 +356,24 @@ def fcy_block(tab: Tab, top: int) -> int:
         f'&" (90%: "&TEXT({trk("trk_lo")},"0.00")&"–"&TEXT({trk("trk_hi")},"0.00")&")","")'
     )
     box(tab, "A", r + 2, now, font=SMALL, to="F", align=LEFT)
-    inputs_line = (
-        '=IFERROR("Inputs: race min "&TEXT(st_t,"0")&" of "&TEXT(st_end,"0")&" · field "&st_field'
-        '&" · "&LOWER(st_wet)&" · "&TEXT(st_clock,"h:mm")&" local","")'
+    used = (
+        '&" · field "&st_field&" · "&LOWER(st_wet)'
+        f'&IF({FLAG}="yellow"," · FCY out: horizons count from now, not the restart","")'
     )
+    if odds.kept("restart"):
+        used += (
+            "&IF(ISNUMBER(st_since_restart),"
+            '" · "&TEXT(st_since_restart,"0")&" min since restart","")'
+        )
+    if odds.kept("night"):
+        used += '&" · "&TEXT(st_clock,"h:mm")&" local"'
+    inputs_line = f'=IFERROR("Inputs: race min "&TEXT(st_t,"0")&" of "&TEXT(st_end,"0"){used},"")'
     box(tab, "A", r + 3, inputs_line, font=SMALL, to="F", align=LEFT)
     box(
         tab,
         "A",
         r + 4,
-        "Poisson hazard by track, race phase and conditions: docs/fcy-model.md",
+        "90% range: the track rate's interval; other effects at their estimates. docs/fcy-model.md",
         font=SMALL,
         to="F",
         align=LEFT,

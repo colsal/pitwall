@@ -64,6 +64,14 @@ the start, final-hour, restart and night multipliers where the model kept them, 
 horizon that runs into the last hour or into darkness is priced that way. Conditions (dry /
 wet) and the track are typed; field size is live (`PW.Field`), overridable.
 
+**90% range.** E[n] is proportional to the track's rate, so the range is P(≥1) at the ends
+of the track rate's 90% interval. It is the uncertainty in the track; the multipliers are
+held at their estimates, so the true range is somewhat wider.
+
+**Under a caution** the horizons still count from now, though no caution can start until
+the restart: the odds overstate by the caution's remaining length (a typical caution runs
+7–20 minutes, by track; see the track line). The sheet says so on the inputs line.
+
 **Window probability.** P(FCY between the lap our min-stop window opens and our max lap),
 the probability that a caution arrives while a stop under it would not add a stop. **Value
 of a yellow stop** = that probability × (class green stop cost − class yellow stop cost):

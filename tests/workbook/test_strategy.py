@@ -70,6 +70,19 @@ def test_fcy_odds_mid_race_are_the_track_rate(model):
     assert v["p30"] == pytest.approx(1 - math.exp(-rate * 0.5), rel=1e-6)
 
 
+def test_the_band_carries_the_track_rates_interval(model):
+    row, _ = history()
+    feed = mid_race()
+    values = model.calc(
+        feed, st_track=TRACK, st_clock_override=0.5, st_field_override=int(row["ref_field"])
+    )
+    v = named(model, values, "st_")
+    assert v["n2"] == pytest.approx(float(row["rate_h"]) * 0.5, rel=1e-6)  # E[n], next 30 min
+    lo, hi = (1 - math.exp(-float(row[k]) * 0.5) for k in ("rate_lo", "rate_hi"))
+    shown = {str(x[0][0]) if hasattr(x, "shape") else str(x) for x in values.values()}
+    assert f"{lo:.0%}–{hi:.0%}" in shown
+
+
 def test_wet_multiplies_the_rate(model):
     row, eff = history()
     v = st(model, mid_race(), wet="Wet")
