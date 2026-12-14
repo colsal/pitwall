@@ -397,8 +397,14 @@ def pit_card(tab: Tab, top: int) -> None:
     needed = f"{n('race_laps')}*{n('burn')}+{n('reserve')}-{n('left')}"
     fill_frac = f'=IFERROR(MIN(1-{n("left")},MAX(0,{needed})),"")'
     fill_mj = f'=IFERROR(IF(ISNUMBER({n("tank_mj")}),{n("fill")}*{n("tank_mj")},""),"")'
-    # each typed loss checked on its own: an empty cell passed through IF becomes 0
-    typed = {k: f'IF(ISNUMBER({n(k)}),{n(k)},"")' for k in ("loss_green", "loss_yellow")}
+    # each typed loss checked on its own: an empty cell passed through IF becomes 0. Typed
+    # wins; blank falls back to the measured median drive-through (ours, else the class's)
+    flag = f'IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),"yellow","green")'
+    measured = (
+        f'IFERROR(_xll.PW.PitLoss({car},{flag},"drive"),'
+        f'IFERROR(_xll.PW.PitLoss({n("rival_class")},{flag},"drive"),""))'
+    )
+    typed = {k: f"IF(ISNUMBER({n(k)}),{n(k)},{measured})" for k in ("loss_green", "loss_yellow")}
     drive = (
         f'IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),{typed["loss_yellow"]},{typed["loss_green"]})'
     )
@@ -410,10 +416,15 @@ def pit_card(tab: Tab, top: int) -> None:
         f'IFERROR({measured}/100,IFERROR({YELLOW_SHARE}*{n("burn")},"")))'
     )
     fuel_time = f'=IFERROR({n("fill_mj")}/{n("refuel_rate")},"")'
+    # class position if we stop this lap, at the Strategy tab's stop cost (st_cost)
+    rejoin = f'=IFERROR("P"&_xll.PW.PitExit({car},st_cost,"position",st_window),"")'
     rows = [
         (("Fuel to add now", fill_frac, PCT, "fill"), ("Desired MJ", fill_mj, MJ, "fill_mj")),
         (("Fuel time", fuel_time, SECONDS, "fuel_time"), ("Time lost", lost, SECONDS, "pit_loss")),
-        (("Burn/lap under FCY", yellow_burn, PCT2, "yellow_burn"), None),
+        (
+            ("Burn/lap under FCY", yellow_burn, PCT2, "yellow_burn"),
+            ("Box now", rejoin, TEXT, "rejoin"),
+        ),
     ]
     for i, (left_item, right_item) in enumerate(rows):
         r = top + 2 + i
@@ -496,7 +507,8 @@ def yellow_table(tab: Tab, top: int) -> None:
         top,
         "H",
         "L",
-        f'=IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),"FCY in progress","If FCY now")',
+        f'=IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),"FCY in progress","If FCY now")'
+        '&IFERROR(" · P(FCY in 30 min) "&TEXT(st_p30,"0%"),"")',
     )
     r0 = top + 1
     for card, h in zip("HIJK", ["FCY laps", "Green after", "Max lap", "Run time"], strict=True):

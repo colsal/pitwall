@@ -7,9 +7,13 @@ Tabs (requirement R0 in docs/strategist-requirements.md):
                    energy, "if we pit this lap", the mileage table (R1) with stops to
                    finish (R6), the yellow table (R5), and the class rivals (R2), each
                    with a pit-window strip
+  Strategy visible what the race log and IMSA history add (R8): rejoin position at the
+                   measured stop cost, measured stop costs, FCY odds, tires, drivers, and
+                   every class car's stint (strategy.py)
   GS      visible  session, inputs (fuel typed by hand), our GS car, to the pit stop,
                    mileage spread (R1)
   Config  hidden   shared settings (rolling-average window) and the add-in self-check
+  History hidden   the FCY model fitted on IMSA's timing data (odds.py, `uv run pitwall-history`)
 
 Every live cell calls the Pitwall Excel add-in and is IFERROR-wrapped, so it blanks when the
 feed is down. The workbook is formulas only: no macros, and the add-in never writes to it.
@@ -25,7 +29,7 @@ from pathlib import Path
 
 from openpyxl.workbook.defined_name import DefinedName
 
-from . import race
+from . import odds, race, strategy
 from . import sections as s
 from .sheet import BOLD, GREY, INPUT, INPUT_LINE, RIGHT, Book, Tab, guarded
 
@@ -36,6 +40,7 @@ Section = Callable[[Tab], None]
 # tab title -> (default car, defined-name prefix, sections top to bottom)
 TABS: dict[str, tuple[str, str, list[Section]]] = {
     "GT": ("96", "gt", [race.board]),
+    "Strategy": ("96", "st", [strategy.board]),
     "GS": (
         "95",
         "gs",
@@ -77,6 +82,7 @@ def config_sheet(book: Book) -> None:
 def build() -> Book:
     book = Book()
     config_sheet(book)
+    odds.history_sheet(book)
     for title, (car, prefix, parts) in TABS.items():
         tab = Tab(book, title, car, prefix)
         for section in parts:

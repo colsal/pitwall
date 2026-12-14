@@ -8,20 +8,8 @@ import pytest
 from openpyxl import load_workbook
 
 from pitwall_workbook import race
-from pitwall_workbook.build import OUT, TABS, build
-from tests.workbook.calc import NA, Feed, Model
-
-
-@pytest.fixture(scope="session")
-def book():
-    """The generated workbook, built once and never changed by a test."""
-    return build()
-
-
-@pytest.fixture(scope="session")
-def model(tmp_path_factory):
-    """The workbook compiled for calculation once per run (the slow step)."""
-    return Model(tmp_path_factory.mktemp("calc"))
+from pitwall_workbook.build import OUT, TABS
+from tests.workbook.calc import NA, Feed
 
 
 def cells_by_label(ws) -> dict[str, str]:
@@ -80,10 +68,10 @@ def test_defined_names_resolve_and_every_used_name_exists(book):
     for name, ref in names.items():
         sheet, cell = ref.rsplit("!", 1)
         assert sheet.strip("'") in book.wb.sheetnames, name
-        assert re.fullmatch(r"\$[A-Z]+\$\d+", cell), name
+        assert re.fullmatch(r"\$[A-Z]+\$\d+(:\$[A-Z]+\$\d+)?", cell), name
     for sheet, cell, f in all_formulas(book.wb):
         without_strings = re.sub(r'"[^"]*"', "", f)
-        for used in re.findall(r"\b((?:gt|gs|cfg)_\w+)\b", without_strings):
+        for used in re.findall(r"\b((?:gt|gs|st|cfg|trk|eff|hist)_\w+)\b", without_strings):
             assert used in names, f"{sheet}!{cell} uses undefined name {used}"
 
 
@@ -315,6 +303,24 @@ def test_time_lost_follows_the_flag(book, model):
 def test_time_lost_is_the_drive_through_plus_fuelling(book, model):
     v = gt(model, race_feed(), loss_green=64, tank_mj=886, refuel_rate=22.15)
     assert v["pit_loss"] == pytest.approx(64 + 0.058 * 886 / 22.15)
+
+
+def test_time_lost_falls_back_to_the_measured_drive_through(book, model):
+    """Untyped, GT uses PW.PitLoss's drive-through: ours, else the class's. Typed wins."""
+    medians = {(CAR, "green"): 30.5, ("GTD", "green"): 33.0, ("GTD", "yellow"): 21.0}
+    feed = race_feed(views={"PITLOSS": lambda scope, flag, what: medians.get((scope, flag))})
+    assert gt(model, feed)["pit_loss"] == 30.5
+    assert gt(model, feed, loss_green=64)["pit_loss"] == 64
+    feed.live[("*", "flag")] = "FullCourseYellow"
+    assert gt(model, feed)["pit_loss"] == 21.0  # no yellow stop of ours: the class's
+
+
+def test_box_now_shows_the_rejoin_position(book, model):
+    feed = race_feed(
+        views={"PITEXIT": lambda car, cost, field, window: 6 if field == "position" else None}
+    )
+    assert gt(model, feed, loss_green=60)["rejoin"] == "P6"
+    assert gt(model, race_feed())["rejoin"] == ""
 
 
 def test_yellow_burn_is_measured_when_we_have_yellow_laps(book, model):

@@ -17,6 +17,7 @@ import schedula as sh
 from formulas.functions import Error
 
 NA = Error.errors["#N/A"]
+VIEWS = ("PIT", "PITLOSS", "PITEXIT", "STINT", "TIRES", "TIRECALL", "DRIVER", "FIELD", "RESTART")
 
 
 def _arg(x):
@@ -40,6 +41,9 @@ class Feed:
     # (class, place in class) -> car number
     classes: dict[tuple[str, int], str] = field(default_factory=dict)
     online: bool = True
+    # the R8 views (PW.Pit, PW.PitLoss, PW.PitExit, PW.Stint, PW.Tires, PW.TireCall,
+    # PW.Driver, PW.Field): name -> Python function of the plain arguments; missing gives #N/A
+    views: dict = field(default_factory=dict)
 
     def functions(self) -> dict:
         def pw_live(car, channel):
@@ -60,7 +64,17 @@ class Feed:
                 return NA
             return self.classes.get((str(_arg(cls)), int(_arg(position))), NA)
 
+        def view(name):
+            def call(*args):
+                if not self.online or name not in self.views:
+                    return NA
+                value = self.views[name](*(_arg(a) for a in args))
+                return NA if value is None else value
+
+            return call
+
         return {
+            **{f"PW{v}": view(v) for v in VIEWS},
             "PWLIVE": pw_live,
             "PWCLASSCAR": pw_classcar,
             "PWSTAT": pw_stat,
