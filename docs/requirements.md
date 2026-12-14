@@ -98,7 +98,13 @@ plumbing only.
 
 ---
 
-## R2 — Competitors: how far can every other car go? ✅ (needs a check with energy)
+## R2 — Competitors: how far can every other car go? ✅
+
+**Rebuilt (2026-12-13), GT tab, "Rivals in class":** one row per car with energy left, the
+lap it must pit by with its range (burning the range more or less), the time it can still run,
+the save that buys one more lap (orange when it's at most a typed threshold, 3% by default;
+the old "+1 lap needs"), and a 28-lap pit-window strip. Burn and pace columns were dropped to
+keep it readable. Checked against the Indy replay, which carries every GT car's energy.
 
 **Built (2026-12-05), GT tab, "Rivals in class":** inputs **Class** (default `GTD`) and
 **Mileage range ±** (default 15%, same meaning as R1). One row per class place P1–P25 via
