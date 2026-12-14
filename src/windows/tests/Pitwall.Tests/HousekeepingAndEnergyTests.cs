@@ -24,6 +24,19 @@ namespace Pitwall.Tests
         }
 
         [Fact]
+        public void HasRealData_false_for_session_wide_reset_placeholders()
+        {
+            // What HH writes on each reset while a replay loads (seen 2026-12-13).
+            string p = WriteTemp("seq,ts_utc,source,car,channel,value\r\n"
+                               + "1,2026-12-14T01:05:24Z,hh,*,time_remaining,-1\r\n"
+                               + "2,2026-12-14T01:05:24Z,hh,*,session_time,-1\r\n"
+                               + "3,2026-12-14T01:05:24Z,hh,*,flag,Green\r\n"
+                               + "4,2026-12-14T01:05:29Z,hh,*,plugin_heartbeat,x\r\n");
+            try { Assert.False(JournalHousekeeping.HasRealData(p)); }
+            finally { File.Delete(p); }
+        }
+
+        [Fact]
         public void HasRealData_true_when_a_real_channel_row_exists()
         {
             string p = WriteTemp("seq,ts_utc,source,car,channel,value\r\n"

@@ -50,7 +50,29 @@ namespace Pitwall.App.Setup
     /// <summary>A shortcut's target and arguments ("" when none).</summary>
     public sealed record ShortcutInfo(string Target, string Arguments);
 
+    /// <summary>The app's entry in Settings > Apps (HKCU ...\CurrentVersion\Uninstall\Pitwall).</summary>
+    public interface IAppsList
+    {
+        /// <summary>What's registered now, or null.</summary>
+        AppsEntry Read();
+        void Write(AppsEntry entry);
+        void Delete();
+    }
+
+    /// <summary>What Settings > Apps shows and runs for Pitwall.</summary>
+    public sealed record AppsEntry(string DisplayName, string Version, string Publisher,
+                                   string InstallLocation, string Icon, string UninstallCommand);
+
+    /// <summary>Which .NET runtimes are installed (the Excel add-in runs on one).</summary>
+    public interface IRuntimeProbe
+    {
+        /// <summary>Highest installed .NET Desktop Runtime major version for the given
+        /// architecture (x64 for 64-bit Excel, x86 for 32-bit), or 0 if none.</summary>
+        int NetCoreMajor(bool x64);
+    }
+
     /// <summary>All the edges together, so a runner can be built from one object.</summary>
     public sealed record Machine(IExcelRegistry Excel, IUserEnvironment Environment,
-                                 IProcessProbe Processes, IShortcuts Shortcuts);
+                                 IProcessProbe Processes, IShortcuts Shortcuts,
+                                 IAppsList Apps, IRuntimeProbe Runtimes);
 }

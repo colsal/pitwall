@@ -43,7 +43,8 @@ The Python code is one installable package (hatchling; `src/imsa_scraper`, `src/
 3. The plugin never throws into HH and never blocks it.
 4. The add-in never writes to the workbook; live cells are `IFERROR`-wrapped so they blank when the feed is down. Manual entry always beats live.
 5. Session-wide channels (`time_remaining`, `session_time`, `flag`) are keyed to car `"*"`.
-6. The add-in needs `DOTNET_ROLL_FORWARD=Major` (Excel-DNA targets .NET 6; don't install EOL .NET 6). The installer sets it.
+6. The add-in picks its own .NET runtime: `RuntimeVersion="v8.0" RollForward="Major"` in `Pitwall.Addin.dna` (without it Excel-DNA loads .NET 6 when present and every `PW.*` cell is `#NAME?`). No user environment variable; setup removes the old `DOTNET_ROLL_FORWARD=Major`. `Pitwall.exe` is self-contained and offers to install the .NET 10 Desktop Runtime when Excel has none.
+7. Pitwall's files live in `%LOCALAPPDATA%\Pitwall` (data) and `%LOCALAPPDATA%\Programs\Pitwall` (program), never Documents; the only exception is the plugin, which HH loads from `Documents\HH Timing\Plugins`. Everything a PC needs is done by `Pitwall.exe` itself: nothing may depend on manual setup.
 
 ## Layout
 

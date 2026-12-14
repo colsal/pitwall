@@ -135,7 +135,10 @@ namespace HHTiming.JournalPlugin
 
                     _last[key] = value;
                     _appender.Enqueue("hh", carKey, def.Channel, value);
-                    _currentSessionHasData = true;
+                    // Only a row for a real car counts. HH fires session-wide placeholders
+                    // (time_remaining=-1, session_time=-1, flag=Green) on every reset while a
+                    // replay loads; counting those split one load into several tiny journals.
+                    if (carKey != "*") _currentSessionHasData = true;
                 }
             }
         }

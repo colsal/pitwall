@@ -12,7 +12,62 @@ namespace Pitwall.App.Platform
     internal static class WindowsMachine
     {
         public static Machine Create() =>
-            new Machine(new ExcelRegistry(), new UserEnvironment(), new ProcessProbe(), new ComShortcuts());
+            new Machine(new ExcelRegistry(), new UserEnvironment(), new ProcessProbe(), new ComShortcuts(),
+                        new AppsList(), new RuntimeProbe());
+    }
+
+    /// <summary>
+    /// Settings > Apps entry, per user (HKCU, so no admin rights). PITWALL_APPS_KEY (a path under
+    /// HKCU) redirects it, for tests on a racing PC.
+    /// </summary>
+    internal sealed class AppsList : IAppsList
+    {
+        private readonly string _key = Environment.GetEnvironmentVariable("PITWALL_APPS_KEY") is { Length: > 0 } k
+            ? k : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Pitwall";
+
+        public AppsEntry Read()
+        {
+            using RegistryKey key = Registry.CurrentUser.OpenSubKey(_key);
+            if (key == null) return null;
+            string S(string n) => key.GetValue(n) as string;
+            return new AppsEntry(S("DisplayName"), S("DisplayVersion"), S("Publisher"),
+                                 S("InstallLocation"), S("DisplayIcon"), S("UninstallString"));
+        }
+
+        public void Write(AppsEntry e)
+        {
+            using RegistryKey key = Registry.CurrentUser.CreateSubKey(_key, writable: true);
+            key.SetValue("DisplayName", e.DisplayName);
+            key.SetValue("DisplayVersion", e.Version);
+            key.SetValue("Publisher", e.Publisher);
+            key.SetValue("InstallLocation", e.InstallLocation);
+            key.SetValue("DisplayIcon", e.Icon);
+            key.SetValue("UninstallString", e.UninstallCommand);
+            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
+        }
+
+        public void Delete() => Registry.CurrentUser.DeleteSubKeyTree(_key, throwOnMissingSubKey: false);
+    }
+
+    /// <summary>Installed .NET Desktop Runtimes (what the add-in needs), read from the
+    /// shared-framework folders the .NET host itself searches (x64 under Program Files, x86 under
+    /// Program Files (x86)).</summary>
+    internal sealed class RuntimeProbe : IRuntimeProbe
+    {
+        public int NetCoreMajor(bool x64)
+        {
+            string root = Environment.GetFolderPath(x64 ? Environment.SpecialFolder.ProgramFiles
+                                                        : Environment.SpecialFolder.ProgramFilesX86);
+            string shared = Path.Combine(root, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
+            if (!Directory.Exists(shared)) return 0;
+            return Directory.GetDirectories(shared)
+                .Select(d => Path.GetFileName(d).Split('.')[0])
+                .Select(s => int.TryParse(s, out int n) ? n : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+        }
     }
 
     /// <summary>
