@@ -115,6 +115,22 @@ namespace Pitwall.Addin
         }
     }
 
+    /// <summary>The strategy functions (PW.Pit, PW.PitExit, ...): a RaceView read, pushed when it
+    /// changes. Null from the view means nothing honest to show, so #N/A, as is a dead feed.</summary>
+    internal sealed class ViewObservable : TickObservable
+    {
+        private readonly Func<JournalReader, object> _view;
+
+        public ViewObservable(JournalReader reader, Func<JournalReader, object> view) : base(reader) { _view = view; }
+
+        internal override object Compute()
+        {
+            if (Reader.IsOffline) return NA;
+            try { return _view(Reader) ?? NA; }
+            catch { return NA; }   // a half-written race log must never break a cell
+        }
+    }
+
     /// <summary>PW.Status / PW.Age: feed health from the plugin's heartbeat. Thresholds come
     /// from JournalReader so "OFFLINE" here is exactly the point where live cells blank.</summary>
     internal sealed class StatusObservable : TickObservable

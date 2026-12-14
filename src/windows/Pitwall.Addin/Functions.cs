@@ -203,6 +203,119 @@ namespace Pitwall.Addin
                 () => new ClassCarObservable(reader, cls, pos));
         }
 
+        // ---- strategy tools (requirements R8; maths in Strategy.cs, docs/strategy-tools.md) ----
+
+        private static object View(string name, object[] key, Func<JournalReader, object> view)
+        {
+            JournalReader reader = AddIn.Reader;
+            if (reader == null) return ExcelError.ExcelErrorNA;
+            return ExcelAsyncUtil.Observe(name, key, () => new ViewObservable(reader, view));
+        }
+
+        private static int Int(object o, int fallback) => o is double d ? (int)d : fallback;
+        private static double Dbl(object o, double fallback) => o is double d ? d : fallback;
+
+        /// <summary>
+        /// One pit stop of a car, measured from HH. n = 1 is the latest stop.
+        ///   =IFERROR(PW.Pit("96","drive"),"")   ' drive-through loss of our last stop, s
+        /// field: count | lap | loss | drive | stationary | lane | tires | flag
+        /// </summary>
+        [ExcelFunction(Name = "PW.Pit", Category = Category, Description = "One pit stop of a car: loss, stationary time, tires (HH)")]
+        public static object Pit(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "count | lap | loss | drive | stationary | lane | tires | flag")] string field,
+            [ExcelArgument(Description = "which stop, counting back: 1 = latest (default)")] object n)
+        {
+            int k = Int(n, 1);
+            return View("PW.Pit", new object[] { car, field, (double)k }, r => RaceView.Pit(r, car, field, k));
+        }
+
+        /// <summary>
+        /// Median cost of routine stops, for one car or a whole class.
+        ///   =IFERROR(PW.PitLoss("GTD","green"),"")   ' class drive-through loss under green, s
+        /// what: drive (default: loss minus stationary) | loss | stationary | lane
+        /// </summary>
+        [ExcelFunction(Name = "PW.PitLoss", Category = Category, Description = "Median measured pit-stop cost for a car or class")]
+        public static object PitLoss(
+            [ExcelArgument(Description = "car number, or a class name for the whole class")] string scope,
+            [ExcelArgument(Description = "\"green\" (default) or \"yellow\"")] object flag,
+            [ExcelArgument(Description = "drive (default) | loss | stationary | lane")] object what)
+        {
+            bool yellow = flag is string f && f.Equals("yellow", StringComparison.OrdinalIgnoreCase);
+            string w = what as string ?? "drive";
+            return View("PW.PitLoss", new object[] { scope, yellow ? "yellow" : "green", w },
+                        r => RaceView.PitLoss(r, scope, yellow, w));
+        }
+
+        /// <summary>
+        /// Where a car rejoins its class if it stops now and loses `loss` seconds.
+        ///   =IFERROR(PW.PitExit("96", 64, "position"),"")
+        /// field: position | now | ahead | ahead_gap | behind | behind_gap | traffic | traffic_cars
+        /// </summary>
+        [ExcelFunction(Name = "PW.PitExit", Category = Category, Description = "Rejoin position and gaps if a car stops now")]
+        public static object PitExit(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "what the stop costs, s (in-lap + out-lap over two laps at pace)")] double loss,
+            [ExcelArgument(Description = "position | now | ahead | ahead_gap | behind | behind_gap | traffic | traffic_cars")] string field,
+            [ExcelArgument(Description = "traffic window, s either side (default 2)")] object window)
+        {
+            double w = Dbl(window, 2.0);
+            return View("PW.PitExit", new object[] { car, Math.Round(loss, 1), field, w },
+                        r => RaceView.PitExit(r, car, loss, field, w));
+        }
+
+        /// <summary>
+        /// A car's current stint: laps, lap-time trend, pace and tire age.
+        ///   =IFERROR(PW.Stint("57","trend"),"")   ' s per lap, Theil-Sen over clean green laps
+        /// field: laps | start | green | trend | pace | tire_age | last_stop | hh_trend
+        /// </summary>
+        [ExcelFunction(Name = "PW.Stint", Category = Category, Description = "A car's stint: laps, lap-time trend, pace, tire age")]
+        public static object Stint(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "laps | start | green | trend | pace | tire_age | last_stop | hh_trend")] string field)
+            => View("PW.Stint", new object[] { car, field }, r => RaceView.Stint(r, car, field));
+
+        /// <summary>
+        /// Class-wide tire numbers from the field's own stops and stints.
+        ///   =IFERROR(PW.Tires("GTD","change_s"),"")   ' what a tire change adds to a stop, s
+        /// field: change_s | trend | cars
+        /// </summary>
+        [ExcelFunction(Name = "PW.Tires", Category = Category, Description = "Class tire numbers: change time, lap-time trend")]
+        public static object Tires(
+            [ExcelArgument(Description = "class name, or a car number for its class")] string scope,
+            [ExcelArgument(Description = "change_s | trend | cars")] string field)
+            => View("PW.Tires", new object[] { scope, field }, r => RaceView.Tires(r, scope, field));
+
+        /// <summary>
+        /// Seconds gained by skipping tires at the next stop (negative: change them).
+        ///   =IFERROR(PW.TireCall("96", 38, 0.03),"")
+        /// </summary>
+        [ExcelFunction(Name = "PW.TireCall", Category = Category, Description = "Seconds gained by skipping tires next stop")]
+        public static object TireCall(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "laps of the next stint")] double laps,
+            [ExcelArgument(Description = "lap time gained per lap of fuel burned, s (blank = 0)")] object fuelEffect)
+        {
+            double fe = Dbl(fuelEffect, 0);
+            int n = (int)laps;
+            return View("PW.TireCall", new object[] { car, (double)n, fe }, r => RaceView.TireCall(r, car, n, fe));
+        }
+
+        /// <summary>
+        /// One driver of a car (most time in the car first) and their driving time.
+        ///   =IFERROR(PW.Driver("96",1,"min_left"),"")   ' s until the minimum is reached
+        /// field: count | name | category | time | min_left | max_left | in_car
+        /// </summary>
+        [ExcelFunction(Name = "PW.Driver", Category = Category, Description = "A driver of a car and their driving time")]
+        public static object Driver(
+            [ExcelArgument(Description = CarHelp)] string car,
+            [ExcelArgument(Description = "1 = most time in the car")] double index,
+            [ExcelArgument(Description = "count | name | category | time | min_left | max_left | in_car")] string field)
+        {
+            int i = (int)index;
+            return View("PW.Driver", new object[] { car, (double)i, field }, r => RaceView.Driver(r, car, i, field));
+        }
+
         [ExcelFunction(Name = "PW.Status", Category = Category, Description = "Feed status: LIVE / STALE / OFFLINE")]
         public static object Status()
         {

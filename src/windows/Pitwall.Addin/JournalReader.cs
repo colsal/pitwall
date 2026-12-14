@@ -61,6 +61,12 @@ namespace Pitwall.Addin
         private readonly ConcurrentDictionary<string, LapEnergy> _lapEnergy =
             new ConcurrentDictionary<string, LapEnergy>();
 
+        // Per-car race log for the strategy tools (Strategy.cs): every lap with its state, the
+        // race time at each line crossing (elapsed_s), and each pit stop HH reported. Whole
+        // race, not capped: an 8-hour race is ~300 laps a car, a few hundred KB in all.
+        private readonly ConcurrentDictionary<string, CarLog> _cars =
+            new ConcurrentDictionary<string, CarLog>();
+
         private Thread _thread;
         private volatile bool _running;
         private string _path;
@@ -222,14 +228,14 @@ namespace Pitwall.Addin
 
             // New session (pointer flipped to a new folder): drop the old snapshot so a
             // car from the previous race can't linger as a stale value, then full re-read.
-            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); }
+            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); }
             if (!File.Exists(_path)) return;
 
             using (var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 // File replaced/truncated: re-read from the top. Drop history too so the
                 // ring rebuilds cleanly from the file instead of double-counting rows.
-                if (fs.Length < _offset) { _offset = 0; _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); }
+                if (fs.Length < _offset) { _offset = 0; _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); }
                 fs.Seek(_offset, SeekOrigin.Begin);
                 using (var r = new StreamReader(fs))
                 {
@@ -269,8 +275,124 @@ namespace Pitwall.Addin
             {
                 _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(num, KindNow(car));
                 if (channel == "energy_used_stint") OnEnergyUsed(car, num);
-                else if (channel == "last_lap_s") CommitLapEnergy(car);
+                else if (channel == "last_lap_s") { CommitLapEnergy(car); LogLap(car, num); }
+                else if (channel == "elapsed_s") LogCrossing(car, num);
+                else if (channel == "pit_lane_s") LogStop(car, num);
             }
+        }
+
+        // ---- per-car race log -----------------------------------------------------------
+
+        /// <summary>One completed lap of one car, with the state it was run in.</summary>
+        public sealed class LapRecord
+        {
+            public int Lap;
+            public double Time;
+            public string Flag;          // the lap's own flag (lap_flag), else the session flag
+            public bool InLap, OutLap;
+            public int StintStart;       // stint_start_lap when the lap was reported (1 if none)
+            public bool IsGreenRunning => !InLap && !OutLap && Strategy.IsGreen(Flag);
+        }
+
+        /// <summary>One pit stop as HH reported it.</summary>
+        public sealed class PitStop
+        {
+            public int Lap;              // HH's lap number for the stop
+            public double LaneS;         // pit in to pit out
+            public double StopS = double.NaN;   // stationary; NaN if HH didn't say
+            public bool? FuelOnly;       // null if HH didn't say
+            public string Flag;          // track status at the stop
+        }
+
+        internal sealed class CarLog
+        {
+            public readonly object Gate = new object();
+            public readonly SortedDictionary<int, LapRecord> Laps = new SortedDictionary<int, LapRecord>();
+            public readonly SortedDictionary<int, double> Crossings = new SortedDictionary<int, double>();
+            public readonly SortedDictionary<int, PitStop> Stops = new SortedDictionary<int, PitStop>();
+        }
+
+        private CarLog Log(string car) => _cars.GetOrAdd(car, _ => new CarLog());
+
+        private int CurrentLap(string car) => TryGetDouble(car, "lap", out double l) ? (int)l : -1;
+
+        private void LogLap(string car, double time)
+        {
+            int lap = CurrentLap(car);
+            if (lap < 1 || time <= 0) return;
+            _lapState.TryGetValue(car, out LapState s);
+            string flag = s?.Flag;
+            if (flag == null && TryGetByKey(Key("*", "flag"), out Cell session)) flag = session.Value;
+            var rec = new LapRecord
+            {
+                Lap = lap,
+                Time = time,
+                Flag = flag,
+                InLap = s?.InLap ?? false,
+                OutLap = s?.OutLap ?? false,
+                StintStart = TryGetDouble(car, "stint_start_lap", out double st) ? (int)st : 1,
+            };
+            CarLog log = Log(car);
+            lock (log.Gate) log.Laps[lap] = rec;
+        }
+
+        private void LogCrossing(string car, double elapsed)
+        {
+            int lap = CurrentLap(car);
+            if (lap < 0 || elapsed <= 0) return;
+            CarLog log = Log(car);
+            lock (log.Gate) log.Crossings[lap] = elapsed;
+        }
+
+        private void LogStop(string car, double lane)
+        {
+            if (!(lane > 0 && lane < 1800)) return;                 // HH's -1 / not finished
+            if (!TryGetDouble(car, "pit_lap", out double l) || l < 1) return;
+            var stop = new PitStop { Lap = (int)l, LaneS = lane };
+            if (TryGetDouble(car, "pit_stop_s", out double s) && s > 0 && s < lane) stop.StopS = s;
+            if (TryGetByKey(Key(car, "pit_fuel_only"), out Cell f)) stop.FuelOnly = IsTrue(f.Value);
+            if (TryGetByKey(Key(car, "pit_flag"), out Cell fl)) stop.Flag = fl.Value;
+            CarLog log = Log(car);
+            lock (log.Gate) log.Stops[stop.Lap] = stop;          // a resent stop replaces itself
+        }
+
+        /// <summary>Every car seen in the race log.</summary>
+        public List<string> LoggedCars() => _cars.Keys.ToList();
+
+        /// <summary>A copy of one car's completed laps, oldest first.</summary>
+        public List<LapRecord> Laps(string car)
+        {
+            if (!_cars.TryGetValue(car, out CarLog log)) return new List<LapRecord>();
+            lock (log.Gate) return log.Laps.Values.ToList();
+        }
+
+        /// <summary>A copy of one car's line crossings: lap -> race time (s).</summary>
+        public SortedDictionary<int, double> Crossings(string car)
+        {
+            if (!_cars.TryGetValue(car, out CarLog log)) return new SortedDictionary<int, double>();
+            lock (log.Gate) return new SortedDictionary<int, double>(log.Crossings);
+        }
+
+        /// <summary>A copy of one car's pit stops as HH reported them, oldest first.</summary>
+        public List<PitStop> Stops(string car)
+        {
+            if (!_cars.TryGetValue(car, out CarLog log)) return new List<PitStop>();
+            lock (log.Gate) return log.Stops.Values.ToList();
+        }
+
+        /// <summary>A car's class, or null.</summary>
+        public string ClassOf(string car) => TryGetByKey(Key(car, "class"), out Cell c) ? c.Value : null;
+
+        /// <summary>Latest values of a per-name channel family for one car, e.g. prefix
+        /// "drive_s:" gives { "Jack Aitken" -> "1234.5", ... }.</summary>
+        public Dictionary<string, string> Family(string car, string prefix)
+        {
+            string start = car + "|" + prefix;
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var kv in _values)
+                if (kv.Key.StartsWith(start, StringComparison.Ordinal))
+                    result[kv.Key.Substring(start.Length)] = kv.Value.Value;
+            return result;
         }
 
         private void OnEnergyUsed(string car, double used)
