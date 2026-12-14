@@ -46,9 +46,14 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
       and pace; rivals use ours until they have green laps.
   - Checked in Excel on 2026-12-13 against the recorded Indy journal, replayed live, with
     the window snapped to half the screen.
+  - Strategy tab (R8, on `dev/strategy-tools`): stop cost (measured, ours then class), the
+    position we rejoin in if we box now, FCY odds over the next 30 minutes and over our
+    stop window from a model fitted on IMSA history ([strategy-tools.md](strategy-tools.md),
+    [fcy-model.md](fcy-model.md)), the skip-tires call, driver time. Not yet seen by the
+    strategist or run against a live HH session.
   - GS tab: still the older single-column layout, with fuel typed by hand (no GS fuel
     telemetry).
-- **Tests:** 136 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`, ~2 s) and the
+- **Tests:** 160 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`, ~2 s) and the
   Python tests (`uv run pytest`; the workbook ones compile the sheet once per run, ~50 s), both
   in CI.
 

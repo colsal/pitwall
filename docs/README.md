@@ -17,6 +17,8 @@ can pick it up cold. Project overview: [root README](../README.md). Agent workin
 | Doc | What's in it |
 |---|---|
 | [`gt-tab.md`](gt-tab.md) | How to read each block of the GT race screen: the detail the sheet leaves out |
+| [`strategy-tools.md`](strategy-tools.md) | The Strategy tab: stop cost, rejoin, FCY odds, tires, drivers; each number's definition and limits |
+| [`fcy-model.md`](fcy-model.md) | Generated: the FCY model fitted on IMSA history (data, selection, effects, every track) |
 | [`api.md`](api.md) | Every interface: the `PW.*` worksheet functions, the journal and its channels, the HTTP API |
 | [`hh-timing.md`](hh-timing.md) | Everything known about HH Timing: where it keeps files, championships, the telemetry option, replays, the `.hhreplay` format, message names |
 | [`test-plan.md`](test-plan.md) | What still has to be proven before race day, and the race-day failure modes |

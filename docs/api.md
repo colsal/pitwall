@@ -56,6 +56,29 @@ yellow, code 60), never in- or out-laps. It applies to per-lap channels (`last_l
 =IFERROR(PW.Stat("96","last_lap_s","mean",5)-PW.Stat("12","last_lap_s","mean",5),"")   ' pace gap
 ```
 
+### Strategy tools (R8)
+
+Measured from the race so far; the maths is in [strategy-tools.md](strategy-tools.md) and
+`Pitwall.Addin/Strategy.cs`. Each blanks (`#N/A`) until it has something to measure.
+
+| Function | Returns |
+|---|---|
+| `PW.Pit(car, field, [n])` | one stop of a car, `n` = 1 the latest. `field`: `count`, `lap`, `loss` (s), `drive` (loss − stationary), `stationary`, `lane`, `tires` (`"Tires"` / `"Fuel only"`), `flag` |
+| `PW.PitLoss(scope, [flag], [what])` | median over routine stops of a car (`scope` a car number) or a class (`scope` a class name). `flag`: `green` (default) or `yellow`. `what`: `drive` (default), `loss`, `stationary`, `lane`, `count` (stops in the median) |
+| `PW.PitExit(car, loss, field, [window])` | if `car` stopped now at a cost of `loss` s. `field`: `position` (class position after), `now` (the gap model's position now), `ahead` / `ahead_gap` (the class car we'd rejoin behind, s), `behind` / `behind_gap`, `traffic` / `traffic_cars` (any class within ±`window` s, default 2, on the road) |
+| `PW.Stint(car, field)` | the current stint. `field`: `laps`, `start`, `green` (green laps), `trend` (s/lap, Theil–Sen), `pace` (median green lap, s), `tire_age` (laps, through fuel-only stops), `last_stop` (`"Tires"` / `"Fuel only"`), `hh_trend` (HH's own) |
+| `PW.Tires(class, field)` | `change_s` (median stationary of tire stops − fuel-only stops), `trend` (class median), `cars` (with 6+ green laps) |
+| `PW.TireCall(car, laps, [fuel_gain])` | seconds gained by not changing tires at the next stop, for a stint of `laps`: change time − max(0, trend + fuel gain) × tire age × laps. Negative: change them |
+| `PW.Driver(car, index, field)` | the car's drivers, most time first. `field`: `count`, `name`, `category`, `time`, `min_left`, `max_left` (s), `in_car` |
+| `PW.Field([class])` | cars with a class and at least one lap: the whole field, or one class |
+| `PW.Restart()` | session time (s) of the latest green after a yellow or red, from the `flag` channel; blank until the first restart |
+
+```
+=IFERROR(PW.PitLoss("GTD","green","loss"),"")         ' class median green stop cost, s
+=IFERROR(PW.PitExit("96",PW.PitLoss("96"),"position"),"")   ' class position if we box now
+=IFERROR(PW.TireCall("96",30,0.02),"")                 ' + : skipping tires gains that many s
+```
+
 ### Energy
 
 HH reports energy as **% of the tank** (`energy_*` channels below). The MJ functions were
@@ -117,6 +140,12 @@ maps an HH message property to a channel. Edit it and restart HH; no rebuild nee
 | `stint_green_laps` | car | green laps this stint |
 | `energy_lap` | car | **derived by the add-in, not in the file:** % used on each completed lap (the change in `energy_used_stint` across the lap), tagged green/yellow like `last_lap_s` |
 | `energy_remaining_mj` … | car | raw MJ telemetry (off: HH doesn't publish it on the message bus) |
+| `elapsed_s` | car | race time at the line when the lap ended, s (pairs with `lap`) |
+| `pit_lap`, `pit_stop_s`, `pit_fuel_only`, `pit_flag`, `pit_in_s`, `pit_lane_s` | car | one pit stop from HH: in-lap, stationary s, fuel only (`True`/`False`), flag, race time in, pit-lane s. `pit_lane_s` comes last and is what commits the stop |
+| `stint_deg`, `stint_avg_lap`, `stint_number` | car | HH's lap-time degradation (s/lap), average lap and number for the current stint |
+| `projected_lap_s` | car | HH's projected time of the lap in progress |
+| `drive_s:<driver>`, `drive_min_left_s:<driver>`, `drive_max_left_s:<driver>`, `driver_cat:<driver>` | car | per driver: time in the car, time still owed to the minimum, time left to the maximum, category. The name is part of the channel: `{Property}` in `channels.jsonc` puts a message's value into the channel name |
+| `car_make` | car | manufacturer |
 
 HH only publishes energy after a particular load order. See `docs/bridge-status.md` →
 *Energy in HH*.

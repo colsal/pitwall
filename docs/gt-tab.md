@@ -41,8 +41,11 @@ strategist's decision on top of these limits, not something the sheet claims to 
   extra stop on energy alone.
 - **Fuel to add now**: what a stop this lap needs to reach the finish (or a full tank), in % and
   in MJ, the number the fuel rig takes; **fuel time** at the refuel rate.
-- **Time lost** = the drive-through loss (typed: pit lane plus slowing in and speeding out,
-  green or yellow by the flag) + the fuel time. Blank until those inputs are typed.
+- **Time lost** = the drive-through loss (pit lane plus slowing in and speeding out, green or
+  yellow by the flag) + the fuel time. The drive-through is the typed value; blank, it is
+  our own measured median (`PW.PitLoss`), then the class's.
+- **Box now**: the class position we would rejoin in if we stopped this lap, at the Strategy
+  tab's stop cost (see [strategy-tools.md](strategy-tools.md)).
 - **Burn/lap under FCY**: HH's yellow average for our car, else the average of our own yellow
   laps; until a yellow lap is seen, 35% of the green burn.
 
