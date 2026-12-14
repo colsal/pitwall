@@ -308,4 +308,32 @@ each line.
 
 ---
 
-<!-- next requirement: R8 -->
+## R8 — Strategy tools beyond energy (2026-12-14) 🛠
+
+**Asked:** "Think higher level, like what an F1 team might do if they had all this data
+available, what the machine learning guy would do for them, what the strategists would want to
+see." Fuel isn't the only reason to stop: "tires, driver changes … some kind of undercut." Build
+on a development branch, highest value first; WinDarab later.
+
+**Built on `dev/strategy-tools`, in priority order:**
+1. **Measured pit loss.** Every car's stops from HH: pit-lane time, stationary time, fuel only
+   or not, flag. Loss = in-lap + out-lap − 2 × the car's green pace; the drive-through part is
+   that minus the stationary time. "Time lost" uses ours, or the class median before our first
+   stop. Typed values still win.
+2. **Pit exit.** "Box now: rejoin P5 · 2.1 s behind #57 · 3 cars within 2 s." Gaps come from
+   each car's race time at the line, so cars laps down are handled exactly.
+3. **FCY odds.** The chance of a yellow in the next 15 / 30 minutes, and before our max lap,
+   from IMSA's flag history at this track and this point in the race.
+4. **Tires.** Lap-time trend this stint for every car, tire age (a fuel-only stop keeps the old
+   set), tire-change time from the field's stops, and what skipping tires gains or costs.
+5. **Drivers.** Each driver's time in the car, and time until their minimum and maximum.
+6. **Rival intent.** For each rival: tires last stop, tire age, pace trend, and whether its burn
+   says it's saving.
+7. **Projected lap:** HH's own projection of the lap in progress.
+
+**Later:** the race simulator (Monte Carlo over the above), the automatic debrief, our car's
+WinDarab telemetry.
+
+---
+
+<!-- next requirement: R9 -->
