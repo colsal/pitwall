@@ -70,9 +70,11 @@ namespace HHTiming.JournalPlugin
             EnforceCap(root, activeFolder);                                  // pass 3: cap
         }
 
-        // A row is "real" if it is neither the header nor a heartbeat. First hit wins, so a
-        // normal journal returns after a line or two; only a truly-empty one is read in full
-        // (and those are tiny). On any read error we assume real - never delete on doubt.
+        // A row is "real" if it is for an actual car (car != "*"). Session-wide rows alone -
+        // heartbeats, and the time_remaining=-1 / flag=Green placeholders HH fires on every
+        // reset while a replay loads - don't make a race. First hit wins, so a normal journal
+        // returns after a few lines; only a car-less one is read in full (and those are tiny).
+        // On any read error we assume real - never delete on doubt.
         internal static bool HasRealData(string csv)
         {
             try
@@ -82,7 +84,7 @@ namespace HHTiming.JournalPlugin
                     if (line.Length == 0 || line.StartsWith("seq,", StringComparison.Ordinal)) continue;
                     // seq,ts_utc,source,car,channel,value  -> channel is field index 4
                     string[] p = line.Split(',');
-                    if (p.Length >= 5 && p[4] != "plugin_heartbeat") return true;
+                    if (p.Length >= 5 && p[3] != "*") return true;
                 }
             }
             catch { return true; }
