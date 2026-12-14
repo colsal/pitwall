@@ -344,7 +344,7 @@ namespace Pitwall.Tests
 
             var r = Run();
             Assert.Equal(StepStatus.Pending, Step(r, "HH plugin").Status);
-            Assert.False(r.Any(x => x.NeedsAttention));   // no popup: the old plugin keeps recording
+            Assert.DoesNotContain(r, x => x.NeedsAttention);   // no popup: the old plugin keeps recording
             Assert.True(PendingUpdates.Any(r));
             Assert.False(PendingUpdates.ReadyToApply(r, _procs));
             Assert.Equal("dll v1", File.ReadAllText(Path.Combine(_layout.HHPluginDir, "HHTiming.JournalPlugin.dll")));
@@ -384,7 +384,7 @@ namespace Pitwall.Tests
                 _procs.ExcelRunning = true;
                 var r = Run();
                 Assert.Equal(StepStatus.Pending, Step(r, "Excel add-in").Status);
-                Assert.False(r.Any(x => x.NeedsAttention));
+                Assert.DoesNotContain(r, x => x.NeedsAttention);
                 Assert.False(PendingUpdates.ReadyToApply(r, _procs));
                 _procs.ExcelRunning = false;
                 Assert.True(PendingUpdates.ReadyToApply(r, _procs));
@@ -495,23 +495,34 @@ namespace Pitwall.Tests
         }
 
         [Fact]
-        public void Open_workbook_blocks_the_upgrade_with_a_warning()
+        public void Open_workbook_holds_the_upgrade_until_it_is_closed()
         {
             Run();
             Ship(@"workbook\Pitwall.xlsx", "workbook v2");
             using (new FileStream(_layout.Workbook, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
             {
-                Assert.Equal(StepStatus.Warning, Step(Run(), "Workbook").Status);
+                var r = Run();
+                Assert.Equal(StepStatus.Warning, Step(r, "Workbook").Status);   // he's looking at the old one
+                Assert.Equal(WaitsFor.Excel, Step(r, "Workbook").Waits);
+                _procs.ExcelRunning = true;                                     // other workbooks open
+                Assert.False(PendingUpdates.ReadyToApply(r, _procs));
+                Assert.True(PendingUpdates.ReadyToApply(r, _procs, retryDue: true));
             }
             Assert.Equal("workbook v1", File.ReadAllText(_layout.Workbook));
+            Assert.Equal(StepStatus.Changed, Step(Run(), "Workbook").Status);   // the retry after he closes it
+            Assert.Equal("workbook v2", File.ReadAllText(_layout.Workbook));
         }
 
         [Fact]
-        public void Workbook_locked_against_reading_is_a_warning()
+        public void Workbook_locked_against_reading_is_checked_again_later_without_a_popup()
         {
             Run();
             using (new FileStream(_layout.Workbook, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                Assert.Equal(StepStatus.Warning, Step(Run(), "Workbook").Status);
+            {
+                var r = Step(Run(), "Workbook");
+                Assert.Equal(StepStatus.Pending, r.Status);
+                Assert.False(r.NeedsAttention);
+            }
         }
 
         [Fact]

@@ -466,8 +466,7 @@ namespace Pitwall.App.Setup
             catch (IOException)
             {
                 // Excel can hold the file without letting others read it.
-                return StepResult.Warning(step, "couldn't check the workbook because it's open in Excel. "
-                                                + "Close it, then open Pitwall again if a new version is expected.");
+                return StepResult.Pending(step, "checked again once the workbook is closed", WaitsFor.Excel);
             }
         }
 
@@ -537,8 +536,10 @@ namespace Pitwall.App.Setup
                     }
                     catch (IOException)
                     {
-                        return StepResult.Warning(step, "a new workbook version is ready but yours is open in Excel. "
-                                                        + "Close it, then open Pitwall again.");
+                        // Worth a note: he's looking at the old version until he closes it.
+                        return StepResult.Warning(step, "a new workbook version is ready. Close the workbook "
+                                                        + "and it installs itself (yours is kept in Archive).")
+                               with { Waits = WaitsFor.Excel };
                     }
                     FileSync.CopyFile(shipped, _layout.Workbook);
                     result = StepResult.Changed(step, "new version installed; your previous copy is in " + archived);
