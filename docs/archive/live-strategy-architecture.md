@@ -1,8 +1,8 @@
 # Live Race Strategy Platform — Architecture & Plan (v4)
 
-> 📐 **Earlier design vision (mid-2026) — kept for the thinking, not a description of what runs.**
-> Most of this is unbuilt. Where it conflicts with [`strategist-requirements.md`](../strategist-requirements.md),
-> the requirements win. What actually runs today: [`bridge-status.md`](../bridge-status.md) and the
+> 📐 **Archived design vision (mid-2026), kept for the thinking. It doesn't describe what runs.**
+> Most of this is unbuilt. Where it conflicts with [`requirements.md`](../requirements.md),
+> the requirements win. What actually runs today: [`status.md`](../status.md) and the
 > [doc map](../README.md). Names here predate the code (`HHJournal` → `HHTiming.JournalPlugin`,
 > `pitwall.xll` → `Pitwall.Addin`).
 

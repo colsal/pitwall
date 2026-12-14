@@ -1,5 +1,9 @@
 # Bridge Development Plan — HH Timing ⇄ Excel
 
+> 📦 **Archived (2026-12-13).** The bridge task list from mid-2026, almost all done. It's kept
+> for the acceptance criteria and the reasoning. Paths and names here are from that time (e.g.
+> `Documents\Pitwall`, now `%LOCALAPPDATA%\Pitwall`). What runs today: [`status.md`](../status.md).
+
 **Status:** Proven end-to-end against real HH data (2026-07-01). Both projects compile against
 the real HH SDK and ExcelDna; property names and session lifecycle are rig-confirmed (T2–T4b);
 the add-in loads in Excel with `PW.*` live and ticking from a real journal (T4/T5/T6 done),
