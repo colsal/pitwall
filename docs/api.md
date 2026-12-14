@@ -38,13 +38,14 @@ when its value changes. No macros, no F9.
 | Function | Returns |
 |---|---|
 | `PW.Live(car, channel)` | latest value of a channel: a number when it parses as one, else text |
-| `PW.Stat(car, channel, stat, [window], [green_only])` | a statistic over the channel's most recent `window` values (blank = all kept) |
+| `PW.Stat(car, channel, stat, [window], [laps])` | a statistic over the channel's most recent `window` values (blank = all kept) |
 | `PW.ClassCar(class, position)` | the car number at a position in a class, e.g. `PW.ClassCar("GTD", 3)` |
 
 `stat` is one of `last first mean median min max range std var slope delta count sum`
 (`average` = `mean`). `slope` is per sample: on lap times, seconds lost per lap. `count` returns
-0 on an empty window; the others return `#N/A`. `green_only = TRUE` keeps only laps run under
-green that were neither in- nor out-laps. It applies to per-lap channels (`last_lap_s`,
+0 on an empty window; the others return `#N/A`. `laps = TRUE` (or `"green"`) keeps only laps run
+under green that were neither in- nor out-laps; `"yellow"` keeps only yellow laps (full-course
+yellow, code 60), never in- or out-laps. It applies to per-lap channels (`last_lap_s`,
 `energy_lap`).
 
 ```

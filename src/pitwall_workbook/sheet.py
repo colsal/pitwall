@@ -61,9 +61,12 @@ def live(car: str, channel: str) -> str:
     return f"_xll.PW.Live({car},{q(channel)})"
 
 
-def stat(car: str, channel: str, how: str, window: str, green_only: bool = False) -> str:
-    """Windowed statistic over a channel's history; green_only skips yellow and pit laps."""
-    tail = ",TRUE" if green_only else ""
+def stat(
+    car: str, channel: str, how: str, window: str, green_only: bool = False, only: str = ""
+) -> str:
+    """Windowed statistic over a channel's history; green_only skips yellow and pit laps;
+    only="yellow" keeps yellow laps only (never pit laps)."""
+    tail = ",TRUE" if green_only else (f",{q(only)}" if only else "")
     return f"_xll.PW.Stat({car},{q(channel)},{q(how)},{window}{tail})"
 
 

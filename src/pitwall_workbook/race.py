@@ -23,6 +23,7 @@ from __future__ import annotations
 from openpyxl.formatting.rule import CellIsRule, DataBarRule, FormulaRule
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import sections as s
 from .sheet import (
@@ -50,7 +51,8 @@ from .sheet import (
     stat,
 )
 
-WINDOW = s.WINDOW
+EASY_EXTRA_LAP = 0.03  # orange: a car needs to save at most this for one more lap
+YELLOW_SHARE = 0.35  # yellow burn ÷ green burn, until a yellow lap is measured
 
 BIG = Font(name=FACE, size=16, bold=True)
 MID = Font(name=FACE, size=12, bold=True)
@@ -300,8 +302,8 @@ def energy_card(tab: Tab, top: int) -> None:
     """When must we pit? Big pit-by lap, an energy bar, then burn and pace (cards A-F)."""
     n, car = tab.name, tab.car
     heading(tab, top, "A", "F", "Our energy")
-    green_mean = f"{stat(car, 'energy_lap', 'mean', WINDOW, green_only=True)}/100"
-    green_count = f'IFERROR({stat(car, "energy_lap", "count", WINDOW, green_only=True)},"")'
+    green_mean = f"{stat(car, 'energy_lap', 'mean', n('window'), green_only=True)}/100"
+    green_count = f'IFERROR({stat(car, "energy_lap", "count", n("window"), green_only=True)},"")'
     burn = (
         f"=IF(ISNUMBER({n('burn_override')}),{n('burn_override')},"
         f"IFERROR({green_mean},"
@@ -347,7 +349,7 @@ def energy_card(tab: Tab, top: int) -> None:
     label(tab, "A", r, "Burn / lap", to="B")
     box(tab, "C", r, burn, PCT2, BOLD, name="burn")
     label(tab, "D", r, "Green pace", to="E")
-    green_pace = f"{stat(car, 'last_lap_s', 'mean', WINDOW, green_only=True)}/86400"
+    green_pace = f"{stat(car, 'last_lap_s', 'mean', n('window'), green_only=True)}/86400"
     pace = f'=IFERROR({green_pace},IF(ISNUMBER({n("pace_start")}),{n("pace_start")},""))'
     box(tab, "F", r, pace, LAPTIME, BOLD, name="pace")
 
@@ -365,78 +367,63 @@ def energy_card(tab: Tab, top: int) -> None:
 
 
 def pit_card(tab: Tab, top: int) -> None:
-    """If we pit this lap: a coloured verdict, then fill (% and MJ for the rig) and times
-    (cards G-L)."""
+    """The pit window in one line (when we can stop without adding a stop, and the lap we
+    must stop by), then what a stop now takes: fill, fuel time, time lost (cards G-L)."""
     n, car = tab.name, tab.car
-    heading(tab, top, "G", "L", "If we pit this lap")
-    pit_now_stops = f"1+MAX(0,ROUNDUP(({n('race_laps')}-{n('full_stint')})/{n('full_stint')},0))"
-    verdict = (
-        f'=IFERROR(IF(NOT({ok(n("stops"), n("race_laps"), n("full_stint"))}),"",'
-        f'IF({n("stops")}=0,"No stop needed",'
-        f'IF({pit_now_stops}<={n("stops")},"Yes: window open","Early: +1 stop"))),"")'
-    )
-    r = top + 1
-    box(tab, "G", r, verdict, "General", MID, to="L", name="pit_now", fill_=TILE, align=LEFT)
-    anchor = f"${at('G')}${r}"
-    for prefix, bg, fg in (("Yes", "C6EFCE", "006100"), ("Early", "FFEB9C", "9C5700")):
-        tab.ws.conditional_formatting.add(
-            f"{at('G')}{r}:{end('L')}{r}",
-            FormulaRule(
-                formula=[f'LEFT({anchor},{len(prefix)})="{prefix}"'],
-                fill=fill(bg),
-                font=Font(name=FACE, size=12, bold=True, color=fg),
-            ),
-        )
-
+    heading(tab, top, "G", "L", "Pit window")
     gap = f"{n('race_laps')}-{n('stops')}*{n('full_stint')}"
     opens = f'=IFERROR(IF({n("stops")}>0,{n("lap")}+MAX(0,{gap}),"—"),"")'
+    to_open = f"({n('window_opens')}-{n('lap')})"
+    window = (
+        f'=IFERROR(IF(NOT({ok(n("stops"), n("pit_by"))}),"",'
+        f'IF({n("stops")}=0,"No stop needed to the finish",'
+        f'IF({n("lap")}>={n("window_opens")},"Open now · pit by lap "&{n("pit_by")},'
+        f'"Laps "&{n("window_opens")}&"–"&{n("pit_by")}&" · opens in "&{to_open}'
+        f'&IF({to_open}=1," lap"," laps")))),"")'
+    )
+    r = top + 1
+    box(tab, "G", r, window, "General", MID, to="L", name="pit_now", fill_=TILE, align=LEFT)
+    anchor = f"${at('G')}${r}"
+    tab.ws.conditional_formatting.add(
+        f"{at('G')}{r}:{end('L')}{r}",
+        FormulaRule(
+            formula=[f'LEFT({anchor},4)="Open"'],
+            fill=fill("C6EFCE"),
+            font=Font(name=FACE, size=12, bold=True, color="006100"),
+        ),
+    )
+    put(tab, f"{SAVE_HELPER}{r}", opens, "General", SMALL, name="window_opens")
+
     needed = f"{n('race_laps')}*{n('burn')}+{n('reserve')}-{n('left')}"
-    yellow = live(car, "energy_avg_yellow_lap")
     fill_frac = f'=IFERROR(MIN(1-{n("left")},MAX(0,{needed})),"")'
     fill_mj = f'=IFERROR(IF(ISNUMBER({n("tank_mj")}),{n("fill")}*{n("tank_mj")},""),"")'
-    tires = (
-        f"=IFERROR(IF(ISNUMBER({n('tire_time')}),"
-        f'MAX(0,{n("tire_time")}-N({n("fuel_time")})),""),"")'
+    # each typed loss checked on its own: an empty cell passed through IF becomes 0
+    typed = {k: f'IF(ISNUMBER({n(k)}),{n(k)},"")' for k in ("loss_green", "loss_yellow")}
+    drive = (
+        f'IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),{typed["loss_yellow"]},{typed["loss_green"]})'
     )
-    loss = (
-        f'=IFERROR(IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),'
-        f'IF(ISNUMBER({n("loss_yellow")}),{n("loss_yellow")},""),'
-        f'IF(ISNUMBER({n("loss_green")}),{n("loss_green")},"")),"")'
+    lost = f'=IFERROR(IF(ISNUMBER({drive}),{drive}+N({n("fuel_time")}),""),"")'
+    hh_yellow = live(car, "energy_avg_yellow_lap")
+    measured = stat(car, "energy_lap", "mean", n("window"), only="yellow")
+    yellow_burn = (
+        f"=IFERROR(IF({hh_yellow}>0,{hh_yellow}/100,NA()),"
+        f'IFERROR({measured}/100,IFERROR({YELLOW_SHARE}*{n("burn")},"")))'
     )
-    yellow_burn = guarded(
-        f"IF({yellow}>0,{yellow}/100,{n('yellow_ratio')}*{n('burn')})",
-        f'IFERROR({n("yellow_ratio")}*{n("burn")},"")',
-    )
-    pairs = [
-        (
-            ("Window opens", opens, INT, "window_opens", BOLD),
-            ("Must pit by", f'=IFERROR(1*{n("pit_by")},"")', INT, None, BOLD),
-        ),
-        (
-            ("Fill to finish", fill_frac, PCT, "fill", BOLD),
-            ("Desired MJ", fill_mj, MJ, "fill_mj", BOLD),
-        ),
-        (
-            (
-                "Fuel time",
-                f'=IFERROR({n("fill_mj")}/{n("refuel_rate")},"")',
-                SECONDS,
-                "fuel_time",
-                BODY,
-            ),
-            ("Tires add", tires, SECONDS, "tires_add", BODY),
-        ),
-        (
-            ("Pit loss now", loss, SECONDS, "pit_loss", BODY),
-            ("Yellow burn", yellow_burn, PCT2, "yellow_burn", BODY),
-        ),
+    fuel_time = f'=IFERROR({n("fill_mj")}/{n("refuel_rate")},"")'
+    rows = [
+        (("If we pit now: fill", fill_frac, PCT, "fill"), ("Desired MJ", fill_mj, MJ, "fill_mj")),
+        (("Fuel time", fuel_time, SECONDS, "fuel_time"), ("Time lost", lost, SECONDS, "pit_loss")),
+        (("Burn/lap under yellow", yellow_burn, PCT2, "yellow_burn"), None),
     ]
-    for i, ((t1, f1, fmt1, n1, font1), (t2, f2, fmt2, n2, font2)) in enumerate(pairs):
+    for i, (left_item, right_item) in enumerate(rows):
         r = top + 2 + i
+        t1, f1, fmt1, n1 = left_item
         label(tab, "G", r, t1, to="H")
-        box(tab, "I", r, f1, fmt1, font1, name=n1)
-        label(tab, "J", r, t2, to="K")
-        box(tab, "L", r, f2, fmt2, font2, name=n2)
+        box(tab, "I", r, f1, fmt1, BOLD, name=n1)
+        if right_item:
+            t2, f2, fmt2, n2 = right_item
+            label(tab, "J", r, t2, to="K")
+            box(tab, "L", r, f2, fmt2, BOLD, name=n2)
 
 
 def save_table(tab: Tab, top: int) -> int:
@@ -444,16 +431,9 @@ def save_table(tab: Tab, top: int) -> int:
     (R6) and a one-line answer on top (cards A-G). Returns the row after the block."""
     n = tab.name
     heading(tab, top, "A", "G", "What if we save?")
-    r0 = top + 2
+    r0 = top + 1
     first = r0 + 1
     last = first + len(s.MILEAGE_STEPS) - 1
-    helper = f"{SAVE_HELPER}{first}:{SAVE_HELPER}{last}"
-    answer = (
-        f'=IFERROR(IF(NOT({ok(n("stops"))}),"",IF({n("stops")}=0,"No stop left to save",'
-        f'IF(MIN({helper})>0,"Save "&TEXT(MIN({helper}),"0.0%")&" to drop a stop",'
-        '"No save inside 15% drops a stop"))),"")'
-    )
-    box(tab, "A", top + 1, answer, font=BOLD, to="G", align=LEFT, name="save_answer")
     heads = [
         ("A", "Save", LEFT),
         ("B", "Per lap", RIGHT),
@@ -509,9 +489,16 @@ def save_table(tab: Tab, top: int) -> int:
 def yellow_table(tab: Tab, top: int) -> None:
     """R5: how far we can run once the yellow ends, for 1-6 more yellow laps (cards H-L)."""
     n = tab.name
-    heading(tab, top, "H", "L", "If the yellow ends in…")
-    r0 = top + 2
-    for card, h in zip("HIJK", ["Laps", "Green laps", "Pit by", "Run time"], strict=True):
+    heading(
+        tab,
+        top,
+        "H",
+        "L",
+        f'=IF(ISNUMBER(SEARCH("Yellow",{n("flag")})),"This yellow: if it lasts…",'
+        '"If a yellow came out now…")',
+    )
+    r0 = top + 1
+    for card, h in zip("HIJK", ["Yellow laps", "Then green", "Pit by", "Run time"], strict=True):
         box(tab, card, r0, h, font=GREY, to="L" if card == "K" else None)
     for k in range(1, 7):
         r = r0 + k
@@ -533,7 +520,7 @@ def rivals(tab: Tab, top: int) -> int:
     red out of energy, white race over. Returns the row after the block."""
     n = tab.name
     band = n("rival_band")
-    heading(tab, top, "A", "L", "Rivals in class: when they must pit")
+    heading(tab, top, "A", "L", "Rivals in class")
     hdr = top + 1
 
     def span(key: str, r: int, value, fmt: str = "General", font: Font = BODY, align=RIGHT):
@@ -548,61 +535,61 @@ def rivals(tab: Tab, top: int) -> int:
         ("pit_by", "Pit by", RIGHT),
         ("range", f'="±"&TEXT({band},"0%")', LEFT),
         ("runs", "Runs", RIGHT),
-        ("extra", "Stretch 1 lap", RIGHT),
+        ("extra", "Save for +1 lap", RIGHT),
     ):
         span(key, hdr, text, font=GREY, align=align)
     for k in range(0, STRIP_LAPS, 5):
         put(tab, f"{col(first_lap, k)}{hdr}", "now" if k == 0 else k, font=SMALL, align=LEFT)
 
     h = {name: col(HELPER_START, i) for i, name in enumerate(HELPERS)}
-    rows = [("Us", f"={n('car')}", True)] + [
-        (f"P{k}", guarded(f"_xll.PW.ClassCar({n('rival_class')},{k})"), False)
+    rows = [
+        (f"P{k}", guarded(f"_xll.PW.ClassCar({n('rival_class')},{k})"))
         for k in range(1, RIVAL_ROWS + 1)
     ]
     top_row = hdr + 1
-    for i, (pos, car_formula, us) in enumerate(rows):
+    for i, (pos, car_formula) in enumerate(rows):
         r = top_row + i
-        font = BOLD if us else BODY
+        font = BODY
         span("pos", r, pos, font=font, align=LEFT)
         span("car", r, car_formula, TEXT, font, align=LEFT)
         car = f"{STRIP['car'][0]}{r}"
         H = {k: f"${v}{r}" for k, v in h.items()}
-        if us:
-            helpers = {
-                "lap": f'=IFERROR(1*{n("lap")},"")',
-                "left": f'=IFERROR(1*{n("left")},"")',
-                "usable": f'=IFERROR(MAX(0,{n("left")}-{n("reserve")}),"")',
-                "burn": f'=IFERROR(1*{n("burn")},"")',
-                "pace": f'=IFERROR(1*{n("pace")},"")',
-                "laps_to_go": f'=IFERROR(1*{n("race_laps")},"")',
-                "laps": f'=IFERROR(1*{n("laps_to_pit")},"")',
-                "full": f'=IFERROR(1*{n("full_stint")},"")',
-                "stops": f'=IFERROR(1*{n("stops")},"")',
-            }
-        else:
-            used = live(car, "energy_used_stint")
-            helpers = {
-                "lap": guarded(f"1*{live(car, 'lap')}"),
-                "left": guarded(f"({live(car, 'energy_stint_start')}-{used})/100"),
-                "usable": f'=IFERROR(MAX(0,{H["left"]}*1),"")',
-                # until a car has green laps of its own, it gets ours
-                "burn": (
-                    f"=IFERROR({stat(car, 'energy_lap', 'mean', WINDOW, green_only=True)}/100,"
-                    f'IFERROR(1*{n("burn")},""))'
-                ),
-                "pace": (
-                    f"=IFERROR({stat(car, 'last_lap_s', 'mean', WINDOW, green_only=True)}/86400,"
-                    f'IFERROR(1*{n("pace")},""))'
-                ),
-                "laps_to_go": f'=IFERROR(ROUNDUP({n("race_left")}/{H["pace"]}-1E-9,0),"")',
-                "laps": "=IFERROR(" + whole_laps(H["usable"], H["burn"]) + ',"")',
-                "full": f'=IFERROR(ROUNDDOWN(1/{H["burn"]}+1E-9,0),"")',
-                "stops": (
-                    f'=IFERROR(IF(NOT({ok(H["laps_to_go"], H["laps"], H["full"])}),"",'
-                    f"IF({H['laps_to_go']}<={H['laps']},0,"
-                    f'ROUNDUP(({H["laps_to_go"]}-{H["laps"]})/{H["full"]},0))),"")'
-                ),
-            }
+        ours = {
+            "lap": f'=IFERROR(1*{n("lap")},"")',
+            "left": f'=IFERROR(1*{n("left")},"")',
+            "usable": f'=IFERROR(MAX(0,{n("left")}-{n("reserve")}),"")',
+            "burn": f'=IFERROR(1*{n("burn")},"")',
+            "pace": f'=IFERROR(1*{n("pace")},"")',
+            "laps_to_go": f'=IFERROR(1*{n("race_laps")},"")',
+            "laps": f'=IFERROR(1*{n("laps_to_pit")},"")',
+            "full": f'=IFERROR(1*{n("full_stint")},"")',
+            "stops": f'=IFERROR(1*{n("stops")},"")',
+        }
+        used = live(car, "energy_used_stint")
+        theirs = {
+            "lap": guarded(f"1*{live(car, 'lap')}"),
+            "left": guarded(f"({live(car, 'energy_stint_start')}-{used})/100"),
+            "usable": f'=IFERROR(MAX(0,{H["left"]}*1),"")',
+            # until a car has green laps of its own, it gets ours
+            "burn": (
+                f"=IFERROR({stat(car, 'energy_lap', 'mean', n('window'), green_only=True)}/100,"
+                f'IFERROR(1*{n("burn")},""))'
+            ),
+            "pace": (
+                f"=IFERROR({stat(car, 'last_lap_s', 'mean', n('window'), green_only=True)}/86400,"
+                f'IFERROR(1*{n("pace")},""))'
+            ),
+            "laps_to_go": f'=IFERROR(ROUNDUP({n("race_left")}/{H["pace"]}-1E-9,0),"")',
+            "laps": "=IFERROR(" + whole_laps(H["usable"], H["burn"]) + ',"")',
+            "full": f'=IFERROR(ROUNDDOWN(1/{H["burn"]}+1E-9,0),"")',
+            "stops": (
+                f'=IFERROR(IF(NOT({ok(H["laps_to_go"], H["laps"], H["full"])}),"",'
+                f"IF({H['laps_to_go']}<={H['laps']},0,"
+                f'ROUNDUP(({H["laps_to_go"]}-{H["laps"]})/{H["full"]},0))),"")'
+            ),
+        }
+        # our own car, wherever it runs, uses our numbers (override, reserve, estimates)
+        helpers = {k: f"=IF({car}={n('car')},{ours[k][1:]},{theirs[k][1:]})" for k in ours}
         helpers["open"] = f'=IFERROR(MAX(0,{H["laps_to_go"]}-{H["stops"]}*{H["full"]}),"")'
         helpers["lo"] = f'=IFERROR({s._whole_laps(H["usable"], H["burn"], f"-{band}")},"")'
         helpers["hi"] = f'=IFERROR({s._whole_laps(H["usable"], H["burn"], f"+{band}")},"")'
@@ -625,7 +612,7 @@ def rivals(tab: Tab, top: int) -> int:
             "extra",
             r,
             f'=IFERROR(IF(NOT({ok(H["need"], band)}),"",IF({H["need"]}<={band},'
-            f'"save "&ROUNDUP({H["need"]}*100-1E-9,0)&"%","")),"")',
+            f'ROUNDUP({H["need"]}*100-1E-9,0)&"%","")),"")',
             font=GREY,
         )
         for k in range(STRIP_LAPS):
@@ -642,7 +629,7 @@ def rivals(tab: Tab, top: int) -> int:
     tab.ws.conditional_formatting.add(
         f"{STRIP['extra'][0]}{top_row}:{STRIP['extra'][1]}{last}",
         FormulaRule(
-            formula=[f"AND(ISNUMBER(${need}{top_row}),${need}{top_row}<={n('rival_flag')})"],
+            formula=[f"AND(ISNUMBER(${need}{top_row}),${need}{top_row}<={EASY_EXTRA_LAP})"],
             font=Font(name=FACE, size=10, bold=True, color="B36B00"),
         ),
     )
@@ -652,31 +639,33 @@ def rivals(tab: Tab, top: int) -> int:
         FormulaRule(formula=[f"ISNUMBER({first_lap}{top_row})"], border=NOW_EDGE),
     )
     tab.ws.conditional_formatting.add(
-        f"{STRIP['pos'][0]}{top_row + 1}:{STRIP['pos'][1]}{last}",
-        FormulaRule(formula=[f'${car_col}{top_row + 1}=""'], font=Font(color="FFFFFF")),
+        f"{STRIP['pos'][0]}{top_row}:{STRIP['pos'][1]}{last}",
+        FormulaRule(formula=[f'${car_col}{top_row}=""'], font=Font(color="FFFFFF")),
     )
     cells = f"{first_lap}{top_row}:{STRIP['laps'][1]}{last}"
     for value, rgb in STRIP_FILLS.items():
         tab.ws.conditional_formatting.add(
             cells, CellIsRule(operator="equal", formula=[str(value)], fill=fill(rgb))
         )
-    # our own car in the class list: bold
+    # our own car, in its place in the class: bold on a pale band
     tab.ws.conditional_formatting.add(
-        f"A{top_row + 1}:{LAST}{last}",
-        FormulaRule(formula=[f"${STRIP['car'][0]}{top_row + 1}={n('car')}"], font=BOLD),
+        f"A{top_row}:{STRIP['runs'][1]}{last}",
+        FormulaRule(
+            formula=[f"${STRIP['car'][0]}{top_row}={n('car')}"], font=BOLD, fill=fill("FFF2CC")
+        ),
     )
-    legend = last + 1
+    # the strip's key, on the heading line where it's seen
     keys = (
-        ("too early", "D9D9D9"),
+        ("adds a stop", "D9D9D9"),
         ("window open", "70AD47"),
         ("last 3", "FFC000"),
         ("empty", "C00000"),
     )
     for i, (text, rgb) in enumerate(keys):
         c = col(first_lap, i * 7)
-        tab.ws[c + str(legend)].fill = fill(rgb)
-        put(tab, f"{col(c, 1)}{legend}", text, font=SMALL, align=LEFT)
-    return legend + 2
+        tab.ws[c + str(top)].fill = fill(rgb)
+        put(tab, f"{col(c, 1)}{top}", text, font=SMALL, align=LEFT)
+    return last + 2
 
 
 def inputs(tab: Tab, top: int) -> int:
@@ -686,6 +675,7 @@ def inputs(tab: Tab, top: int) -> int:
     heading(tab, top, "G", "L", "Car and track")
     mine = [
         ("Our car #", "96", TEXT, "car"),
+        ("Laps to average (green)", 4, INT, "window"),
         ("Burn/lap: starting estimate", None, PCT2, "burn_start"),
         ("Burn/lap: override", None, PCT2, "burn_override"),
         ("Green pace: starting estimate", None, LAPTIME, "pace_start"),
@@ -693,20 +683,22 @@ def inputs(tab: Tab, top: int) -> int:
         ("Lap time cost per 1% saved", None, SECONDS, "save_cost"),
         ("Rival class (as HH names it)", "GTD", TEXT, "rival_class"),
         ("Rival burn range ±", 0.15, PCT, "rival_band"),
-        ("Stretch 1 lap: orange at ≤", 0.03, PCT, "rival_flag"),
     ]
     track = [
-        ("Yellow burn vs green", 0.35, "0%", "yellow_ratio"),
-        ("Tank energy (BoP, 2026 Rolex)", 886, MJ, "tank_mj"),
-        ("Refuel rate (BoP, 2026 Rolex)", 22.15, '0.000" MJ/s"', "refuel_rate"),
-        ("Tire change", None, SECONDS, "tire_time"),
-        ("Pit loss, green", None, SECONDS, "loss_green"),
-        ("Pit loss, yellow", None, SECONDS, "loss_yellow"),
+        ("Tank energy", None, MJ, "tank_mj"),
+        ("Refuel rate", None, '0.000" MJ/s"', "refuel_rate"),
+        ("Drive-through loss, green", None, SECONDS, "loss_green"),
+        ("Drive-through loss, yellow", None, SECONDS, "loss_yellow"),
     ]
     for i, (text, value, fmt, name) in enumerate(mine):
         r = top + 1 + i
         box(tab, "A", r, text, to="D", align=LEFT)
         box(tab, "E", r, value, fmt, name=name, is_input=True)
+        if name == "window":
+            dv = DataValidation(type="whole", operator="between", formula1="2", formula2="10")
+            dv.error, dv.showErrorMessage = "Average over 2 to 10 green laps.", True
+            tab.ws.add_data_validation(dv)
+            dv.add(f"{at('E')}{r}")
     for i, (text, value, fmt, name) in enumerate(track):
         r = top + 1 + i
         box(tab, "G", r, text, to="J", align=LEFT)

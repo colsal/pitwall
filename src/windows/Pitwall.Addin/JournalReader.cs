@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 using Pitwall.Bridge;                    // BridgePaths (shared with the plugin)
@@ -15,6 +16,8 @@ namespace Pitwall.Addin
     /// no FileSystemWatcher edge cases (missed events, network paths). Worksheet
     /// cells poll this snapshot once a second (see Observables.cs).
     /// </summary>
+    public enum LapKind { Green, Yellow, Other }
+
     public class JournalReader
     {
         public struct Cell { public string Value; public DateTime Utc; }
@@ -110,8 +113,12 @@ namespace Pitwall.Addin
         /// <paramref name="window"/> &lt;= 0 returns all retained (up to HistoryCap); a larger
         /// window is clamped to what's held. Empty array when nothing numeric has arrived.</summary>
         public double[] History(string car, string channel, int window, bool greenOnly = false)
+            => History(car, channel, window, greenOnly ? LapKind.Green : (LapKind?)null);
+
+        /// <summary>As above, keeping only samples from laps of one kind (null = all).</summary>
+        public double[] History(string car, string channel, int window, LapKind? only)
             => _history.TryGetValue(Key(car, channel), out SampleRing ring)
-                ? ring.Snapshot(window, greenOnly)
+                ? ring.Snapshot(window, only)
                 : Array.Empty<double>();
 
         /// <summary>The car currently at <paramref name="position"/> in class
@@ -120,34 +127,53 @@ namespace Pitwall.Addin
         /// line since being passed), the most recently updated wins. Null if none.</summary>
         public string ClassCarAt(string cls, int position)
         {
-            string best = null;
-            DateTime bestUtc = DateTime.MinValue;
+            var order = ClassOrder(cls);
+            return position >= 1 && position <= order.Count ? order[position - 1] : null;
+        }
+
+        /// <summary>
+        /// The class running order, each car once. HH sends a car's class position only when
+        /// that car crosses the line, so just after a pass two cars claim the same place until
+        /// the passed car crosses too. Sorting by claimed place, newest claim first, puts the
+        /// passer ahead and pushes the passed car down one, with no gaps or repeats.
+        /// </summary>
+        public List<string> ClassOrder(string cls)
+        {
+            var claims = new List<(string Car, int Place, DateTime Utc)>();
             const string suffix = "|class_position";
             foreach (var kv in _values)
             {
                 if (!kv.Key.EndsWith(suffix, StringComparison.Ordinal)) continue;
-                if (!int.TryParse(kv.Value.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p)
-                    || p != position) continue;
+                if (!int.TryParse(kv.Value.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int p)) continue;
                 string car = kv.Key.Substring(0, kv.Key.Length - suffix.Length);
                 if (!TryGetByKey(Key(car, "class"), out Cell c)
                     || !string.Equals(c.Value, cls, StringComparison.OrdinalIgnoreCase)) continue;
-                if (kv.Value.Utc >= bestUtc) { best = car; bestUtc = kv.Value.Utc; }
+                claims.Add((car, p, kv.Value.Utc));
             }
-            return best;
+            return claims.OrderBy(x => x.Place).ThenByDescending(x => x.Utc).ThenBy(x => x.Car, StringComparer.Ordinal)
+                         .Select(x => x.Car).ToList();
         }
 
         /// <summary>Is this car's current lap green-flag running (not yellow/red, not an
         /// in- or out-lap)? See LapState for the fallback rules.</summary>
-        internal bool IsGreenNow(string car)
+        internal bool IsGreenNow(string car) => KindNow(car) == LapKind.Green;
+
+        /// <summary>The kind of lap this car is on: green running, a yellow (full-course
+        /// yellow, code 60 and the like, not an in- or out-lap), or anything else.</summary>
+        internal LapKind KindNow(string car)
         {
             string flag = null;
             if (_lapState.TryGetValue(car, out LapState s))
             {
-                if (s.InLap || s.OutLap) return false;
+                if (s.InLap || s.OutLap) return LapKind.Other;
                 flag = s.Flag;
             }
             if (flag == null && TryGetByKey(Key("*", "flag"), out Cell session)) flag = session.Value;
-            return flag == null || string.Equals(flag, "Green", StringComparison.OrdinalIgnoreCase);
+            if (flag == null || string.Equals(flag, "Green", StringComparison.OrdinalIgnoreCase)) return LapKind.Green;
+            if (flag.IndexOf("Yellow", StringComparison.OrdinalIgnoreCase) >= 0
+                || flag.IndexOf("Code", StringComparison.OrdinalIgnoreCase) >= 0
+                || flag.IndexOf("Safety", StringComparison.OrdinalIgnoreCase) >= 0) return LapKind.Yellow;
+            return LapKind.Other;
         }
 
         public void Start()
@@ -241,7 +267,7 @@ namespace Pitwall.Addin
             if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out double num)
                 && !double.IsNaN(num) && !double.IsInfinity(num))
             {
-                _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(num, IsGreenNow(car));
+                _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(num, KindNow(car));
                 if (channel == "energy_used_stint") OnEnergyUsed(car, num);
                 else if (channel == "last_lap_s") CommitLapEnergy(car);
             }
@@ -266,7 +292,7 @@ namespace Pitwall.Addin
                 Value = e.Pending.ToString("R", CultureInfo.InvariantCulture),
                 Utc = DateTime.UtcNow,
             };
-            _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(e.Pending, IsGreenNow(car));
+            _history.GetOrAdd(key, _ => new SampleRing(HistoryCap)).Add(e.Pending, KindNow(car));
         }
 
         private static bool IsTrue(string v)
@@ -319,19 +345,19 @@ namespace Pitwall.Addin
         internal sealed class SampleRing
         {
             private readonly double[] _buf;
-            private readonly bool[] _green;   // was this sample taken on a green-flag lap?
+            private readonly LapKind[] _kind;   // the kind of lap each sample was taken on
             private readonly object _gate = new object();
             private int _count;   // number of valid entries (<= capacity)
             private int _head;    // index the next Add writes to
 
-            public SampleRing(int capacity) { _buf = new double[capacity]; _green = new bool[capacity]; }
+            public SampleRing(int capacity) { _buf = new double[capacity]; _kind = new LapKind[capacity]; }
 
-            public void Add(double value, bool green = true)
+            public void Add(double value, LapKind kind = LapKind.Green)
             {
                 lock (_gate)
                 {
                     _buf[_head] = value;
-                    _green[_head] = green;
+                    _kind[_head] = kind;
                     _head = (_head + 1) % _buf.Length;
                     if (_count < _buf.Length) _count++;
                 }
@@ -339,9 +365,9 @@ namespace Pitwall.Addin
 
             /// <summary>Newest <paramref name="window"/> samples, oldest-&gt;newest.
             /// window &lt;= 0 (or larger than what's retained) returns everything held.
-            /// greenOnly skips non-green samples and still returns up to
-            /// <paramref name="window"/> of the newest GREEN ones.</summary>
-            public double[] Snapshot(int window, bool greenOnly = false)
+            /// <paramref name="only"/> keeps one kind of lap and still returns up to
+            /// <paramref name="window"/> of the newest of that kind.</summary>
+            public double[] Snapshot(int window, LapKind? only = null)
             {
                 lock (_gate)
                 {
@@ -351,7 +377,7 @@ namespace Pitwall.Addin
                     {
                         int idx = (_head - 1 - i) % _buf.Length;
                         if (idx < 0) idx += _buf.Length;
-                        if (greenOnly && !_green[idx]) continue;
+                        if (only is LapKind k && _kind[idx] != k) continue;
                         newestFirst.Add(_buf[idx]);
                     }
                     newestFirst.Reverse();

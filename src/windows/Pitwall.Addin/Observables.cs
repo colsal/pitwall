@@ -71,22 +71,22 @@ namespace Pitwall.Addin
     {
         private readonly string _car, _channel, _stat;
         private readonly int _window;
-        private readonly bool _greenOnly;
+        private readonly LapKind? _only;
 
         public StatObservable(JournalReader reader, string car, string channel, string stat, int window,
-                              bool greenOnly = false) : base(reader)
+                              LapKind? only = null) : base(reader)
         {
             _car = car;
             _channel = channel;
             _stat = stat;
             _window = window;
-            _greenOnly = greenOnly;
+            _only = only;
         }
 
         internal override object Compute()
         {
             if (Reader.IsOffline) return NA;
-            double[] xs = Reader.History(_car, _channel, _window, _greenOnly);
+            double[] xs = Reader.History(_car, _channel, _window, _only);
             switch (Series.Reduce(_stat, xs, out double v))
             {
                 case Series.Result.Ok:          return v;

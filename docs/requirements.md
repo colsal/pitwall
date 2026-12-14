@@ -234,4 +234,56 @@ options; the % of fuel we'd need to save to skip a stop.
 
 ---
 
-<!-- next requirement: R7 -->
+## R7 — The user's review of the GT tab (2026-12-14) 🛠
+
+The user went through the live GT tab block by block. Kept close to how it was said; status on
+each line.
+
+**Done (2026-12-14):**
+- ✅ "The option to change the number of laps … for burn per lap or pace … between 3 and 5." →
+  input **Laps to average (green)**, 4 by default, 2–10 allowed; it drives our burn and pace
+  and every rival's.
+- ✅ "Window open … very unclear what this is even saying." / "If we pit this lap … doesn't mean
+  anything." → the block is **Pit window**, one line: "Laps 52–74 · opens in 6 laps", "Open now
+  · pit by lap 74" (green) or "No stop needed to the finish".
+- ✅ "What we want to see is the full loss from pitting in a certain lap … the time in the pit
+  lane … slowing down … speeding up." → **Time lost** = the drive-through loss (typed, green or
+  yellow by the flag: pit lane plus slowing in and speeding out) + the fuel time. Tires add and
+  the tire change input are gone.
+- ✅ "Say per lap burn on yellow instead of just yellow burn." → **Burn/lap under yellow**,
+  measured from our yellow laps (HH's yellow average, else ours); 35% of green burn only until a
+  yellow lap is seen. The "Yellow burn vs green" input is gone.
+- ✅ "No save inside 15% drops a stop … trust me bro." → the one-line answer is gone; the table
+  (save %, per lap, laps, pit by, time, stops) stays.
+- ✅ "If the yellow ends in … always appears whether or not there's a yellow." → the title says
+  which story it tells: "If a yellow came out now…" under green, "This yellow: if it lasts…"
+  under yellow; columns Yellow laps / Then green / Pit by / Run time.
+- ✅ "BoP 2026 Rolex … we're only looking at the 27 season." → tank energy and refuel rate start
+  blank (fill MJ and fuel time stay blank until they're typed).
+- ✅ "Stretch 1 lap orange at ≤ … no one using this will know." → the input is gone; the column
+  is **Save for +1 lap** ("3%": the save that buys that car one more lap; orange at 3% or less).
+- ✅ "Change the title to just rivals in class." / "You put us as the position … change that
+  back." → our car shows in its own class place, bold on a pale band; no "Us" row.
+- ✅ "Positions are all swapping around." → bug: HH sends a car's class position only when it
+  crosses the line, so after a pass two cars claimed one place. The add-in now builds the class
+  order with each car once (newest claim first).
+- ✅ "The labels for that are just far lower than the graphs." → the strip's key sits on the
+  heading line.
+
+**Open, to decide with the user:**
+- The strip: "I don't really get what it's saying … half the lines are just gray … not sure this
+  is really what we want to be showing." Grey means stopping on that lap adds a stop (true for
+  most cars until their final window), so it reads as broken.
+- What if we save: "if we did show that, we would want to show the different strategies in some
+  kind of form."
+- Reserve at the stop: "I don't really know why we have the reserve … more about the time saved."
+- Inputs that survive: "If I exit out of the Excel spreadsheet and I save it, will it actually
+  save the numbers … we don't want him changing multiple times within the same race week … maybe
+  a reset for the new week … some kind of settings." Today a save keeps them, but a new workbook
+  version starts from blank inputs (the old copy is in Archive).
+- More than one car: "For GS … they usually run 2 cars. Currently, nothing we do handles that."
+- Time lost could later come from data (HH pit-lane times) instead of a typed drive-through loss.
+
+---
+
+<!-- next requirement: R8 -->

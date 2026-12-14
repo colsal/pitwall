@@ -9,12 +9,19 @@ from openpyxl import load_workbook
 
 from pitwall_workbook import race
 from pitwall_workbook.build import OUT, TABS, build
-from tests.workbook.calc import NA, Feed, calculate
+from tests.workbook.calc import NA, Feed, Model
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def book():
+    """The generated workbook, built once and never changed by a test."""
     return build()
+
+
+@pytest.fixture(scope="session")
+def model(tmp_path_factory):
+    """The workbook compiled for calculation once per run (the slow step)."""
+    return Model(tmp_path_factory.mktemp("calc"))
 
 
 def cells_by_label(ws) -> dict[str, str]:
@@ -142,23 +149,20 @@ def race_feed(**overrides) -> Feed:
     return feed
 
 
-def gt(book, feed: Feed, tmp_path, **inputs) -> dict[str, object]:
+def gt(model, feed: Feed, **inputs) -> dict[str, object]:
     """Calculate the GT tab with `inputs` typed into named input cells (short names, e.g.
     burn_start). Returns every gt_ name's value by short name, plus the feed status."""
-    for short, value in inputs.items():
-        sheet, cell = book.names[f"gt_{short}"].rsplit("!", 1)
-        book.wb[sheet.strip("'")][cell.replace("$", "")] = value
-    values = calculate(book.wb, feed, tmp_path)
+    values = model.calc(feed, **{f"gt_{k}": v for k, v in inputs.items()})
     out = {}
-    for name, ref in book.names.items():
+    for name, ref in model.names.items():
         if name.startswith("gt_"):
             sheet, cell = ref.rsplit("!", 1)
             out[name[3:]] = values.get(f"{sheet.strip(chr(39))}!{cell.replace('$', '')}")
     return out
 
 
-def test_live_green_average_drives_laps_and_time(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path)
+def test_live_green_average_drives_laps_and_time(book, model):
+    v = gt(model, race_feed())
     assert v["left"] == pytest.approx(0.742)
     assert v["burn"] == pytest.approx(0.02)
     assert v["burn_note"] == "Burn: last 4 green laps"
@@ -170,11 +174,11 @@ def test_live_green_average_drives_laps_and_time(book, tmp_path):
     assert v["status"] == "LIVE"
 
 
-def test_starting_estimate_until_the_first_green_lap(book, tmp_path):
+def test_starting_estimate_until_the_first_green_lap(book, model):
     feed = race_feed()
     del feed.stats[(CAR, "energy_lap", "mean")]  # no green lap yet -> #N/A
     feed.stats[(CAR, "energy_lap", "count")] = 0
-    v = gt(book, feed, tmp_path, burn_start=0.021)
+    v = gt(model, feed, burn_start=0.021)
     assert v["burn"] == pytest.approx(0.021)
     assert v["burn_note"] == "Burn: your estimate"
     assert v["laps_to_pit"] == 35  # 74.2 / 2.1 = 35.3
@@ -189,45 +193,49 @@ def start_under_yellow() -> Feed:
     return feed
 
 
-def test_start_under_yellow_says_what_to_type(book, tmp_path):
-    v = gt(book, start_under_yellow(), tmp_path)
+def test_start_under_yellow_says_what_to_type(book, model):
+    v = gt(model, start_under_yellow())
     assert v["status"] == "LIVE" and v["left"] == pytest.approx(0.742)
     assert v["status_line"].startswith("No green lap yet: type a starting burn/lap and green pace")
     assert v["pit_by"] == "" and v["race_laps"] == ""
 
 
-def test_start_under_yellow_fills_in_from_starting_estimates(book, tmp_path):
-    v = gt(book, start_under_yellow(), tmp_path, burn_start=0.02, pace_start=90 / 86400)
+def test_start_under_yellow_fills_in_from_starting_estimates(book, model):
+    v = gt(model, start_under_yellow(), burn_start=0.02, pace_start=90 / 86400)
     assert v["status_line"] == ""
     assert v["burn_note"] == "Burn: your estimate · pace: your estimate"
     assert (v["laps_to_pit"], v["pit_by"], v["race_laps"], v["stops"]) == (37, 49, 40, 1)
-    assert v["pit_now"] and v["save_answer"]
+    assert v["pit_now"] == "Open now · pit by lap 49"
     # rivals without green laps of their own use ours
-    p1 = rival_row(book, calculate(book.wb, start_under_yellow(), tmp_path), "P1")
+    p1 = rival_row(
+        book,
+        model.calc(start_under_yellow(), gt_burn_start=0.02, gt_pace_start=90 / 86400),
+        "P1",
+    )
     assert p1["pit_by"] == 50  # lap 30 + 40% / 2.0%
 
 
-def test_waiting_message_only_when_needed(book, tmp_path):
-    assert gt(book, race_feed(), tmp_path)["status_line"] == ""
-    assert gt(book, race_feed(online=False), tmp_path)["status_line"] == ""
+def test_waiting_message_only_when_needed(book, model):
+    assert gt(model, race_feed())["status_line"] == ""
+    assert gt(model, race_feed(online=False))["status_line"] == ""
 
 
-def test_override_beats_live(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path, burn_override=0.025)
+def test_override_beats_live(book, model):
+    v = gt(model, race_feed(), burn_override=0.025)
     assert v["burn"] == pytest.approx(0.025)
     assert v["burn_note"] == "Burn: your override"
     assert v["laps_to_pit"] == 29  # 74.2 / 2.5 = 29.7
 
 
-def test_reserve_is_held_back(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path, reserve=0.05)
+def test_reserve_is_held_back(book, model):
+    v = gt(model, race_feed(), reserve=0.05)
     assert v["laps_to_pit"] == 34  # (74.2 - 5) / 2.0 = 34.6
 
 
-def test_nothing_to_go_on_leaves_the_stop_blank(book, tmp_path):
+def test_nothing_to_go_on_leaves_the_stop_blank(book, model):
     feed = race_feed()
     del feed.stats[(CAR, "energy_lap", "mean")]
-    v = gt(book, feed, tmp_path)
+    v = gt(model, feed)
     assert v["burn"] == ""
     assert v["burn_note"] == ""
     assert v["laps_to_pit"] == ""
@@ -235,14 +243,14 @@ def test_nothing_to_go_on_leaves_the_stop_blank(book, tmp_path):
     assert v["stops"] == ""
 
 
-def test_clock_text_time_remaining(book, tmp_path):
+def test_clock_text_time_remaining(book, model):
     feed = race_feed()
     feed.live[("*", "time_remaining")] = "01:30:00"
-    assert gt(book, feed, tmp_path)["race_left"] == pytest.approx(1.5 / 24)
+    assert gt(model, feed)["race_left"] == pytest.approx(1.5 / 24)
 
 
-def test_feed_down_blanks_everything_live(book, tmp_path):
-    v = gt(book, race_feed(online=False), tmp_path)
+def test_feed_down_blanks_everything_live(book, model):
+    v = gt(model, race_feed(online=False))
     assert v["status"] == "OFFLINE"
     for short in ("lap", "left", "laps_to_pit", "race_left", "flag", "stops", "fill", "pit_now"):
         assert v[short] == "", short
@@ -254,67 +262,84 @@ def test_feed_down_blanks_everything_live(book, tmp_path):
 # 50 laps; so one stop, and stopping now already reaches the finish.
 
 
-def test_laps_to_go_and_stops_to_finish(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path)
+def test_laps_to_go_and_stops_to_finish(book, model):
+    v = gt(model, race_feed())
     assert v["race_laps"] == 40
     assert v["full_stint"] == 50
     assert v["stops"] == 1
 
 
-def test_no_stop_when_the_tank_reaches_the_flag(book, tmp_path):
+def test_no_stop_when_the_tank_reaches_the_flag(book, model):
     feed = race_feed()
     feed.live[("*", "time_remaining")] = "2700"  # 30 laps to go, 37 in the tank
-    v = gt(book, feed, tmp_path)
+    v = gt(model, feed)
     assert v["stops"] == 0
-    assert v["pit_now"] == "No stop needed"
+    assert v["pit_now"] == "No stop needed to the finish"
 
 
-def test_pit_now_fills_to_the_finish(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path)
-    assert v["pit_now"] == "Yes: window open"
+def test_pit_now_fills_to_the_finish(book, model):
+    v = gt(model, race_feed(), tank_mj=886, refuel_rate=22.15)
+    assert v["pit_now"] == "Open now · pit by lap 49"
     assert v["window_opens"] == 12  # 40 laps to go fit in one full tank: open already
     assert v["fill"] == pytest.approx(0.058)  # 40 x 2.0% - 74.2%
     assert v["fill_mj"] == pytest.approx(0.058 * 886)
     assert v["fuel_time"] == pytest.approx(0.058 * 886 / 22.15)
 
 
-def test_early_stop_costs_a_stop(book, tmp_path):
+def test_early_stop_costs_a_stop(book, model):
     feed = race_feed()
     feed.live[("*", "time_remaining")] = "7800"  # 86.7 -> 87 laps: 37 + 50 -> one stop
-    v = gt(book, feed, tmp_path)
+    v = gt(model, feed)
     assert v["stops"] == 1
-    assert v["pit_now"] == "Early: +1 stop"  # pit now: 1 + ceil(37 / 50) = 2
+    assert v["pit_now"] == "Laps 49–49 · opens in 37 laps"  # pit now: 1 + ceil(37 / 50) = 2
     assert v["window_opens"] == 49  # the one stop must come at the very end of this tank
     feed.live[("*", "time_remaining")] = "9450"  # 105 laps: 37 + 68 -> 2 stops
-    v = gt(book, feed, tmp_path)
-    assert v["stops"] == 2 and v["pit_now"] == "Early: +1 stop"  # now: 1 + ceil(55/50) = 3
+    v = gt(model, feed)
+    assert v["stops"] == 2 and v["pit_now"] == "Laps 17–49 · opens in 5 laps"
     assert v["window_opens"] == 17  # 105 - 2 x 50 = 5 laps from now
     feed.live[("*", "time_remaining")] = "8990"  # 99.9 -> 100 laps: 37 + 63 -> 2 stops
-    v = gt(book, feed, tmp_path)
-    assert v["stops"] == 2 and v["pit_now"] == "Yes: window open"  # now: 1 + 50/50 = 2
+    v = gt(model, feed)
+    assert v["stops"] == 2 and v["pit_now"] == "Open now · pit by lap 49"  # now: 1 + 50/50
     assert v["window_opens"] == 12
 
 
-def test_tires_only_add_time_beyond_the_fuel(book, tmp_path):
-    v = gt(book, race_feed(), tmp_path, tire_time=20)
-    fuel = 0.058 * 886 / 22.15
-    assert v["tires_add"] == pytest.approx(20 - fuel)
-
-
-def test_pit_loss_follows_the_flag(book, tmp_path):
-    assert gt(book, race_feed(), tmp_path)["pit_loss"] == ""  # nothing typed: blank, not 0
-    v = gt(book, race_feed(), tmp_path, loss_green=64, loss_yellow=31)
-    assert v["pit_loss"] == 64
+def test_time_lost_follows_the_flag(book, model):
+    assert gt(model, race_feed())["pit_loss"] == ""  # nothing typed: blank, not 0
+    v = gt(model, race_feed(), loss_green=64, loss_yellow=31)
+    assert v["pit_loss"] == 64  # no tank size typed: no fuel time to add
     feed = race_feed()
     feed.live[("*", "flag")] = "FullCourseYellow"
-    assert gt(book, feed, tmp_path, loss_green=64, loss_yellow=31)["pit_loss"] == 31
+    assert gt(model, feed, loss_green=64, loss_yellow=31)["pit_loss"] == 31
 
 
-def test_yellow_table_nets_off_yellow_burn(book, tmp_path):
+def test_time_lost_is_the_drive_through_plus_fuelling(book, model):
+    v = gt(model, race_feed(), loss_green=64, tank_mj=886, refuel_rate=22.15)
+    assert v["pit_loss"] == pytest.approx(64 + 0.058 * 886 / 22.15)
+
+
+def test_yellow_burn_is_measured_when_we_have_yellow_laps(book, model):
+    assert gt(model, race_feed())["yellow_burn"] == pytest.approx(0.007)  # 35% guess
+    feed = race_feed()
+    feed.stats[(CAR, "energy_lap", "mean:yellow")] = 0.6
+    assert gt(model, feed)["yellow_burn"] == pytest.approx(0.006)
+
+
+def test_laps_to_average_is_the_strategists_choice(book):
+    ws = book.wb["GT"]
+    burn_and_pace = [
+        c.value
+        for row in ws.iter_rows()
+        for c in row
+        if isinstance(c.value, str) and "_xll.PW.Stat(" in c.value
+    ]
+    assert burn_and_pace and all("gt_window" in f for f in burn_and_pace)
+
+
+def test_yellow_table_nets_off_yellow_burn(book, model):
     book_ws = book.wb["GT"]
     h, i, j = race.at("H"), race.at("I"), race.at("J")
-    top = row_of_in(book_ws, h, "If the yellow ends in…") + 3
-    values = calculate(book.wb, race_feed(), tmp_path)
+    top = row_of_in(book_ws, h, "Yellow laps") + 1
+    values = model.calc(race_feed())
     rows = {
         values.get(f"GT!{h}{r}"): (values.get(f"GT!{i}{r}"), values.get(f"GT!{j}{r}"))
         for r in range(top, top + 6)
@@ -346,14 +371,12 @@ def row_of(ws, label) -> int:
     raise KeyError(label)
 
 
-def spread(book, tab: str, feed: Feed, tmp_path, **inputs) -> dict[float, dict[str, object]]:
-    """Mileage change -> {per lap, laps, pit by, time} from the tab's spread table."""
+def spread(book, model, tab: str, feed: Feed, **inputs) -> dict[float, dict[str, object]]:
+    """Save % -> {per lap, laps, pit by, time} from the tab's save table."""
     ws = book.wb[tab]
     at = cells_by_label(ws)
-    for label, value in inputs.items():
-        ws[at[label]] = value
     top = row_of(ws, "Save") + 1
-    values = calculate(book.wb, feed, tmp_path)
+    values = model.calc(feed, cells={f"{tab}!{at[k]}": v for k, v in inputs.items()})
     cols = (("per lap", "B"), ("laps", "C"), ("pit by", "D"), ("time", "E"))
     if tab == "GT":
         cols = tuple(
@@ -374,8 +397,8 @@ def test_spread_has_thirteen_steps_from_minus_to_plus_15(book):
     assert steps == pytest.approx([i * 0.025 for i in range(-6, 7)])
 
 
-def test_gt_spread_from_live_energy(book, tmp_path):
-    s = spread(book, "GT", race_feed(), tmp_path)
+def test_gt_spread_from_live_energy(book, model):
+    s = spread(book, model, "GT", race_feed())
     assert s[0]["laps"] == 37  # same as "Laps we can still run"
     assert s[0.15]["laps"] == 42  # 74.2 x 1.15 / 2.0 = 42.7
     assert s[-0.15]["laps"] == 31  # 74.2 x 0.85 / 2.0 = 31.5
@@ -384,25 +407,25 @@ def test_gt_spread_from_live_energy(book, tmp_path):
     assert s[-0.15]["time"] == pytest.approx(31 * 90 / 86400)
 
 
-def test_gt_spread_blank_when_feed_down(book, tmp_path):
-    s = spread(book, "GT", race_feed(online=False), tmp_path)
+def test_gt_spread_blank_when_feed_down(book, model):
+    s = spread(book, model, "GT", race_feed(online=False))
     assert all(v == "" for row in s.values() for v in row.values())
 
 
-def test_gs_spread_from_typed_fuel(book, tmp_path):
+def test_gs_spread_from_typed_fuel(book, model):
     """The requirement's own example: 10 left at 1 a lap -> 8 / 10 / 11 laps."""
     feed = Feed(
         live={("95", "lap"): "20"},
         stats={("95", "last_lap_s", "mean"): 100.0},
     )
-    s = spread(book, "GS", feed, tmp_path, **{"Fuel left": 10, "Fuel per lap": 1})
+    s = spread(book, model, "GS", feed, **{"Fuel left": 10, "Fuel per lap": 1})
     assert (s[-0.15]["laps"], s[0]["laps"], s[0.15]["laps"]) == (8, 10, 11)
     assert s[0.15]["pit by"] == 31
     assert s[0]["time"] == pytest.approx(10 * 100 / 86400)
 
 
-def test_gs_spread_blank_until_fuel_is_typed(book, tmp_path):
-    s = spread(book, "GS", Feed(live={("95", "lap"): "20"}), tmp_path)
+def test_gs_spread_blank_until_fuel_is_typed(book, model):
+    s = spread(book, model, "GS", Feed(live={("95", "lap"): "20"}))
     assert all(row["laps"] == "" for row in s.values())
 
 
@@ -423,7 +446,7 @@ def rival_feed() -> Feed:
 
 
 def rival_row(book, values, pos: str) -> dict[str, object]:
-    """One row of the rivals block by its Pos label ("Us", "P1", ...): the visible columns
+    """One row of the rivals block by its Pos label ("P1", "P2", ...): the visible columns
     by key, the 28 strip cells under "laps", and the hidden "opens" lap."""
     ws = book.wb["GT"]
     r = row_of_in(ws, race.STRIP["pos"][0], pos)
@@ -440,41 +463,34 @@ def rival_row(book, values, pos: str) -> dict[str, object]:
     return out
 
 
-def test_rivals_lap_and_time_with_range(book, tmp_path):
-    values = calculate(book.wb, rival_feed(), tmp_path)
+def test_rivals_lap_and_time_with_range(book, model):
+    values = model.calc(rival_feed())
     p1 = rival_row(book, values, "P1")
     assert (p1["car"], p1["pit_by"]) == ("57", 50)  # lap 30 + 20 laps
     assert p1["left"] == pytest.approx(0.40)
     assert p1["range"] == "(47–53)"  # 17 / 23 laps at 15% more / less burn
     assert p1["runs"] == pytest.approx(20 * 92 / 86400)
-    assert p1["extra"] == "save 5%"  # 21 laps x 2.0 / 40 - 1
+    assert p1["extra"] == "5%"  # 21 laps x 2.0 / 40 - 1
     p2 = rival_row(book, values, "P2")
-    assert p2["car"] == CAR and p2["pit_by"] == 49  # our row agrees with "Pit by lap"
+    assert p2["car"] == CAR and p2["pit_by"] == 49  # our own car, in its place, agrees
     assert all(
         v == "" for k, v in rival_row(book, values, "P3").items() if k not in ("pos", "laps")
     )
 
 
-def test_rival_without_energy_data_stays_blank(book, tmp_path):
+def test_rival_without_energy_data_stays_blank(book, model):
     feed = rival_feed()
     del feed.live[("57", "energy_used_stint")]
-    p1 = rival_row(book, calculate(book.wb, feed, tmp_path), "P1")
+    p1 = rival_row(book, model.calc(feed), "P1")
     assert p1["car"] == "57"
     assert all(p1[k] == "" for k in ("left", "pit_by", "range", "runs", "extra")), p1
     assert set(p1["laps"]) == {""}
 
 
-def test_save_answer_names_the_smallest_save(book, tmp_path):
-    assert gt(book, race_feed(), tmp_path)["save_answer"] == "Save 10.0% to drop a stop"
-    feed = race_feed()
-    feed.live[("*", "time_remaining")] = "2700"  # the tank reaches the flag
-    assert gt(book, feed, tmp_path)["save_answer"] == "No stop left to save"
-
-
-def test_ladder_shows_stops_per_mileage(book, tmp_path):
+def test_ladder_shows_stops_per_mileage(book, model):
     ws = book.wb["GT"]
     top = row_of(ws, "Save") + 1
-    values = calculate(book.wb, race_feed(), tmp_path)
+    values = model.calc(race_feed())
     g = race.at("G")
     stops = {ws[f"A{r}"].value: values.get(f"GT!{g}{r}") for r in range(top, top + 13)}
     assert stops[0] == 1
@@ -485,19 +501,21 @@ def test_ladder_shows_stops_per_mileage(book, tmp_path):
 # ---- pit-window strips ------------------------------------------------------------------
 
 
-def test_strips_colour_each_car_by_its_window(book, tmp_path):
-    values = calculate(book.wb, rival_feed(), tmp_path)
-    us = rival_row(book, values, "Us")
+def test_strips_colour_each_car_by_its_window(book, model):
+    values = model.calc(rival_feed())
+    us = rival_row(book, values, "P2")
     assert (us["opens"], us["pit_by"]) == (12, 49)
     assert set(us["laps"]) == {1}  # window open for the whole 28 laps, empty after lap 49
-    assert us["extra"] == "save 3%"  # 38 laps x 2.0 / 74.2 - 1 = 2.4%
+    assert us["extra"] == "3%"  # 38 laps x 2.0 / 74.2 - 1 = 2.4%
     p1 = rival_row(book, values, "P1")
     assert (p1["opens"], p1["pit_by"]) == (30, 50)
     laps = p1["laps"]
     assert laps[:17] == [1] * 17 and laps[17:20] == [2] * 3 and laps[20:] == [3] * 8
 
 
-def test_strips_blank_when_feed_down(book, tmp_path):
-    values = calculate(book.wb, race_feed(online=False), tmp_path)
-    us = rival_row(book, values, "Us")
+def test_strips_blank_when_feed_down(book, model):
+    feed = rival_feed()
+    feed.online = False
+    values = model.calc(feed)
+    us = rival_row(book, values, "P2")
     assert set(us["laps"]) == {""} and us["pit_by"] == "" and us["range"] == ""

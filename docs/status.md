@@ -27,19 +27,18 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
     (`src/pitwall_workbook/race.py`). Each block answers one question, answer first:
     - tiles for time left, the flag (coloured), laps to go, stops to finish, class position
       and lap (frozen at the top)
-    - "Our energy": a big pit-by lap, an energy bar, burn (override → 4-lap green average →
-      starting estimate), green pace and full-tank laps
-    - "If we pit this lap": a coloured verdict (window open / early / no stop needed), the
-      lap the window opens, the fill to the finish in % and MJ (the number the fuel rig
-      takes), fuel time, tire time beyond the fuel, and pit loss
-    - "What if we save?": one line naming the smallest save that drops a stop, then the
-      ±15% save table with bars and stops per row
-    - "If the yellow ends in 1–6 laps": green laps, pit-by lap and run time
-    - "Rivals in class": per car, energy left, pit-by lap with its ±15% range, the time it
-      can still run, the save that stretches it one lap (orange when it's small), and a 28-lap
-      pit-window strip
-    - the inputs (light-blue boxes, above the rivals), and the car and track values (BoP pre-filled with the 2026 Rolex numbers;
-      the track book will fill the rest)
+    - "Our energy": a big pit-by lap, an energy bar, burn (override → green average over the
+      typed number of laps, 4 by default → starting estimate), green pace and full-tank laps
+    - "Pit window": one line ("Laps 52–74 · opens in 6 laps" / "Open now · pit by lap 74" /
+      "No stop needed"), then for a stop now: fill in % and MJ, fuel time, time lost
+      (drive-through loss + fuel time) and burn per lap under yellow (measured)
+    - "What if we save?": the ±15% save table with bars and stops per row
+    - "If a yellow came out now…" / "This yellow: if it lasts…" (by the flag): 1–6 yellow
+      laps, then green laps, pit-by lap and run time
+    - the inputs (light-blue boxes); tank energy and refuel rate blank until the 2027 BoP
+    - "Rivals in class": one row per class place, our car bold in its own place; energy left,
+      pit-by lap with its ±15% range, the time it can still run, the save for one more lap
+      (orange at 3% or less), and a 28-lap pit-window strip (key on the heading line)
   - Almost no help text on the sheet: [`gt-tab.md`](gt-tab.md) explains each block. A
       start under yellow (no green lap yet) shows a yellow line asking for a starting burn
       and pace; rivals use ours until they have green laps.
@@ -47,8 +46,9 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
     the window snapped to half the screen.
   - GS tab: still the older single-column layout, with fuel typed by hand (no GS fuel
     telemetry).
-- **Tests:** 130 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`) and 35 Python
-  tests (`uv run pytest`), both in CI.
+- **Tests:** 136 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`, ~2 s) and the
+  Python tests (`uv run pytest`; the workbook ones compile the sheet once per run, ~50 s), both
+  in CI.
 
 ## Parts
 
