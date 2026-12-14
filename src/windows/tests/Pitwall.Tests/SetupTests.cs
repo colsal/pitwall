@@ -192,6 +192,7 @@ namespace Pitwall.Tests
                 Home = Path.Combine(_root, "appdata", "Pitwall"),
                 LegacyHome = Path.Combine(_root, "docs", "Pitwall"),
                 HHDocumentsDir = Path.Combine(_root, "docs", "HH Timing"),
+                HHLocalDir = Path.Combine(_root, "appdata", "HH Timing"),
                 DesktopDir = Path.Combine(_root, "desktop"),
                 StartMenuDir = Path.Combine(_root, "start"),
             };
@@ -202,7 +203,25 @@ namespace Pitwall.Tests
             Ship(@"plugin\channels.jsonc", "channels v1");
             Ship(@"workbook\Pitwall.xlsx", "workbook v1");
             Directory.CreateDirectory(_layout.HHDocumentsDir);   // HH is installed
+            // ...with one project, its championships as HH creates them (telemetry option absent)
+            Write(Path.Combine(_layout.HHLocalDir, "MRU_Projects.txt"), Path.Combine(HHProject, "Race.hhproj") + "\r\n");
+            Write(Path.Combine(HHProject, "Race.hhproj"), "<project/>");
+            Write(Cha("North America Alkamel V2"), ChaXml("6a6fe3d0-99d4-4d62-b15a-eb8a2fe4c614"));
+            Write(Cha("IMSA"), ChaXml("d6b3fa57-8ec8-4e80-9599-0ecb00e24ce7"));
+            Write(Cha("IWSC Alkamel V2 Cloud"), ChaXml("6a6fe3d0-99d4-4d62-b15a-eb8a2fe4c614"));
         }
+
+        private string HHProject => Path.Combine(_root, "hh", "Projects", "Race");
+        private string Cha(string name) => Path.Combine(HHProject, "Championship Configuration", name + ".cha");
+
+        /// <summary>A championship file the way HH writes one (trimmed), with an empty options list.</summary>
+        internal static string ChaXml(string protocol, string options = "") =>
+            "\uFEFF<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<ChampionshipProjectItem>\r\n"
+            + $"  <ConnectionProtocolID>{protocol}</ConnectionProtocolID>\r\n"
+            + "  <ConnectionSettings>\r\n    <ConnectionSetting>\r\n      <Key>Host</Key>\r\n"
+            + "      <Value>us.datapublisher.alkamelcloud.com</Value>\r\n    </ConnectionSetting>\r\n  </ConnectionSettings>\r\n"
+            + "  <ChampionshipPoints />\r\n  <CustomOptionsDictionary>\r\n" + options
+            + "  </CustomOptionsDictionary>\r\n</ChampionshipProjectItem>";
 
         public void Dispose() { try { Directory.Delete(_root, true); } catch { } }
 
@@ -298,7 +317,7 @@ namespace Pitwall.Tests
             var layout = new AppLayout
             {
                 PayloadDir = _layout.PayloadDir, InstallDir = _layout.PayloadDir + "\\",
-                Home = _layout.Home, HHDocumentsDir = _layout.HHDocumentsDir,
+                Home = _layout.Home, HHDocumentsDir = _layout.HHDocumentsDir, HHLocalDir = _layout.HHLocalDir,
                 DesktopDir = _layout.DesktopDir, StartMenuDir = _layout.StartMenuDir,
             };
             var r = new SetupRunner(layout, M).Run();
@@ -438,6 +457,188 @@ namespace Pitwall.Tests
             var r = new SetupRunner(_layout, M).Uninstall();
             Assert.Equal(StepStatus.Warning, Step(r, "HH plugin").Status);
             Assert.True(Directory.Exists(_layout.HHPluginDir));
+        }
+
+        // ---- HH's "Enable Telemetry Reading" championship option -----------------------
+
+        [Fact]
+        public void Telemetry_option_is_added_to_the_imsa_championships_only()
+        {
+            var r = Run();
+
+            Assert.Equal(StepStatus.Changed, Step(r, "HH telemetry").Status);
+            foreach (string name in new[] { "North America Alkamel V2", "IMSA" })
+            {
+                var doc = System.Xml.Linq.XDocument.Load(Cha(name));
+                Assert.True(HHTelemetryOption.IsEnabled(doc));
+                // filed under the championship's own protocol, as HH does when you add it by hand
+                string protocol = doc.Root.Element("ConnectionProtocolID").Value;
+                Assert.Equal(protocol, (string)doc.Root.Element("CustomOptionsDictionary").Element("CustomOption").Attribute("ID"));
+                Assert.Equal("us.datapublisher.alkamelcloud.com", doc.Root.Element("ConnectionSettings").Element("ConnectionSetting").Element("Value").Value);
+                Assert.True(File.Exists(Cha(name) + ".pitwall-backup"));
+            }
+            Assert.False(HHTelemetryOption.IsEnabled(System.Xml.Linq.XDocument.Load(Cha("IWSC Alkamel V2 Cloud"))));
+            Assert.Equal(StepStatus.Ok, Step(Run(), "HH telemetry").Status);
+        }
+
+        /// <summary>The North America Alkamel V2 championship exactly as HH 0.9.82 saved it before
+        /// and after the option was added by hand in HH (2026-12-13). Pitwall's edit must
+        /// produce the same file, byte for byte, so HH reads it like its own.</summary>
+        private const string HHNorthAmericaBefore = """
+<?xml version="1.0" encoding="utf-8"?>
+<ChampionshipProjectItem>
+  <ConnectionProtocolID>6a6fe3d0-99d4-4d62-b15a-eb8a2fe4c614</ConnectionProtocolID>
+  <FuelAndTyresInParallel>False</FuelAndTyresInParallel>
+  <ChampionshipFilterEnabled>False</ChampionshipFilterEnabled>
+  <ConnectionOptions>
+    <ConnectionOption>
+      <Key>Username</Key>
+      <Value></Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Password</Key>
+      <Value></Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>GPS</Key>
+      <Value>rgps</Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Record GPS</Key>
+      <Value>false</Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Read History</Key>
+      <Value>false</Value>
+    </ConnectionOption>
+  </ConnectionOptions>
+  <ConnectionSettings>
+    <ConnectionSetting>
+      <Key>Host</Key>
+      <Value>us.datapublisher.alkamelcloud.com</Value>
+    </ConnectionSetting>
+    <ConnectionSetting>
+      <Key>Port</Key>
+      <Value>11001</Value>
+    </ConnectionSetting>
+  </ConnectionSettings>
+  <ChampionshipFilterAllowStrings>
+    <ChampionshipFilterAllowString>
+      <Value></Value>
+    </ChampionshipFilterAllowString>
+  </ChampionshipFilterAllowStrings>
+  <ChampionshipFilterBlockStrings>
+    <ChampionshipFilterBlockString>
+      <Value></Value>
+    </ChampionshipFilterBlockString>
+  </ChampionshipFilterBlockStrings>
+  <ChampionshipPoints />
+  <CustomOptionsDictionary>
+  </CustomOptionsDictionary>
+</ChampionshipProjectItem>
+""";
+
+        private const string HHNorthAmericaAfterHandEdit = """
+<?xml version="1.0" encoding="utf-8"?>
+<ChampionshipProjectItem>
+  <ConnectionProtocolID>6a6fe3d0-99d4-4d62-b15a-eb8a2fe4c614</ConnectionProtocolID>
+  <FuelAndTyresInParallel>False</FuelAndTyresInParallel>
+  <ChampionshipFilterEnabled>False</ChampionshipFilterEnabled>
+  <ConnectionOptions>
+    <ConnectionOption>
+      <Key>Username</Key>
+      <Value></Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Password</Key>
+      <Value></Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>GPS</Key>
+      <Value>rgps</Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Record GPS</Key>
+      <Value>false</Value>
+    </ConnectionOption>
+    <ConnectionOption>
+      <Key>Read History</Key>
+      <Value>false</Value>
+    </ConnectionOption>
+  </ConnectionOptions>
+  <ConnectionSettings>
+    <ConnectionSetting>
+      <Key>Host</Key>
+      <Value>us.datapublisher.alkamelcloud.com</Value>
+    </ConnectionSetting>
+    <ConnectionSetting>
+      <Key>Port</Key>
+      <Value>11001</Value>
+    </ConnectionSetting>
+  </ConnectionSettings>
+  <ChampionshipFilterAllowStrings>
+    <ChampionshipFilterAllowString>
+      <Value></Value>
+    </ChampionshipFilterAllowString>
+  </ChampionshipFilterAllowStrings>
+  <ChampionshipFilterBlockStrings>
+    <ChampionshipFilterBlockString>
+      <Value></Value>
+    </ChampionshipFilterBlockString>
+  </ChampionshipFilterBlockStrings>
+  <ChampionshipPoints />
+  <CustomOptionsDictionary>
+    <CustomOption ID="6a6fe3d0-99d4-4d62-b15a-eb8a2fe4c614">
+      <CustomOptionValue>
+        <Key>Enable Telemetry Reading</Key>
+        <Value>true</Value>
+      </CustomOptionValue>
+    </CustomOption>
+  </CustomOptionsDictionary>
+</ChampionshipProjectItem>
+""";
+
+        [Fact]
+        public void Telemetry_option_is_written_exactly_as_hh_writes_it()
+        {
+            string cha = Cha("North America Alkamel V2");
+            File.WriteAllText(cha, HHNorthAmericaBefore.ReplaceLineEndings("\r\n"), new System.Text.UTF8Encoding(true));
+
+            HHTelemetryOption.Enable(cha);
+
+            byte[] want = new System.Text.UTF8Encoding(true).GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(HHNorthAmericaAfterHandEdit.ReplaceLineEndings("\r\n"))).ToArray();
+            Assert.Equal(System.Text.Encoding.UTF8.GetString(want), System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(cha)));
+        }
+
+        [Fact]
+        public void Telemetry_option_switched_off_is_switched_on_without_duplicating_it()
+        {
+            Write(Cha("IMSA"), ChaXml("d6b3fa57-8ec8-4e80-9599-0ecb00e24ce7",
+                "    <CustomOption ID=\"d6b3fa57-8ec8-4e80-9599-0ecb00e24ce7\">\r\n      <CustomOptionValue>\r\n"
+                + "        <Key>Enable Telemetry Reading</Key>\r\n        <Value>false</Value>\r\n"
+                + "      </CustomOptionValue>\r\n    </CustomOption>\r\n"));
+            Run();
+            var doc = System.Xml.Linq.XDocument.Load(Cha("IMSA"));
+            Assert.True(HHTelemetryOption.IsEnabled(doc));
+            Assert.Single(doc.Descendants("CustomOptionValue"));
+        }
+
+        [Fact]
+        public void Telemetry_option_waits_while_hh_is_running()
+        {
+            string before = File.ReadAllText(Cha("North America Alkamel V2"));
+            _procs.HHTimingRunning = true;
+
+            Assert.Equal(StepStatus.Warning, Step(Run(), "HH telemetry").Status);
+            Assert.Equal(before, File.ReadAllText(Cha("North America Alkamel V2")));
+        }
+
+        [Fact]
+        public void No_hh_project_yet_skips_the_telemetry_option()
+        {
+            File.Delete(Path.Combine(_layout.HHLocalDir, "MRU_Projects.txt"));
+            Assert.Equal(StepStatus.Skipped, Step(Run(), "HH telemetry").Status);
         }
 
         // ---- the old user-wide .NET setting ---------------------------------------------

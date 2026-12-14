@@ -62,6 +62,7 @@ namespace Pitwall.App.Setup
             Guard("Excel add-in", AddinFile),
             Guard("Excel registration", AddinRegistration),
             Guard("HH plugin", Plugin),
+            Guard("HH telemetry", HHTelemetry),
             Guard("Workbook", Workbook),
             Guard("Apps list", AppsListEntry),
         };
@@ -345,6 +346,29 @@ namespace Pitwall.App.Setup
                 $"Pitwall's Excel add-in needs Microsoft's .NET Desktop Runtime ({arch}), version {RequiredNetMajor} or newer. "
                 + "Open Pitwall again and choose Yes to install it, or get \".NET Desktop Runtime\" ("
                 + arch + ") from https://dotnet.microsoft.com/download/dotnet");
+        }
+
+        /// <summary>Make sure HH reads IMSA's car telemetry (energy), via the championship option
+        /// you otherwise have to know to add by hand. See <see cref="HHTelemetryOption"/>.</summary>
+        private StepResult HHTelemetry()
+        {
+            const string step = "HH telemetry";
+            var projects = HHTelemetryOption.ProjectDirs(_layout.HHLocalDir);
+            if (projects.Count == 0)
+                return StepResult.Skipped(step, "no HH Timing project yet. Open Pitwall again after creating one "
+                                                + "to switch on energy reading");
+            var files = HHTelemetryOption.FilesNeedingIt(projects);
+            if (files.Count == 0) return StepResult.Ok(step, "energy reading is on");
+            string which = string.Join(", ", files.Select(f => Path.GetFileNameWithoutExtension(f)).Distinct());
+            if (!_apply) return StepResult.Changed(step, "would switch on energy reading for " + which);
+            // HH keeps championships in memory and writes them back; an edit made under it
+            // would be lost (or lose his). Wait for it to close.
+            if (_machine.Processes.HHTimingRunning)
+                return StepResult.Warning(step, $"energy reading is off for {which}. Close HH Timing and "
+                                                + "open Pitwall again to switch it on.");
+            foreach (string f in files) HHTelemetryOption.Enable(f);
+            return StepResult.Changed(step, "switched on energy reading for " + which
+                                            + " (championship option \"" + HHTelemetryOption.OptionKey + "\")");
         }
 
         /// <summary>List Pitwall in Settings > Apps, with an Uninstall that runs Pitwall.exe --uninstall.</summary>

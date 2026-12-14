@@ -19,7 +19,8 @@ namespace Pitwall.App.Setup
     ///
     /// Environment overrides, for testing on a machine that is also used for racing:
     ///   PITWALL_HOME, PITWALL_INSTALL_DIR, PITWALL_HH_DIR (the "HH Timing" documents folder),
-    ///   PITWALL_SHORTCUT_DIR (one folder for both shortcuts), PITWALL_LEGACY_HOME.
+    ///   PITWALL_HH_LOCAL_DIR (HH's AppData folder), PITWALL_SHORTCUT_DIR (one folder for both
+    ///   shortcuts), PITWALL_LEGACY_HOME.
     /// </summary>
     public sealed class AppLayout
     {
@@ -34,6 +35,8 @@ namespace Pitwall.App.Setup
         /// <summary>Old home to migrate from, or null.</summary>
         public string LegacyHome { get; init; }
         public string HHDocumentsDir { get; init; }
+        /// <summary>%LOCALAPPDATA%\HH Timing: HH's own settings, including its recent-projects list.</summary>
+        public string HHLocalDir { get; init; }
         public string DesktopDir { get; init; }
         public string StartMenuDir { get; init; }
 
@@ -78,6 +81,7 @@ namespace Pitwall.App.Setup
                 LegacyHome = Env("PITWALL_LEGACY_HOME")
                              ?? (homeOverridden ? null : Pitwall.Bridge.BridgePaths.LegacyHome),
                 HHDocumentsDir = Env("PITWALL_HH_DIR") ?? Path.Combine(docs, "HH Timing"),
+                HHLocalDir = Env("PITWALL_HH_LOCAL_DIR") ?? Path.Combine(local, "HH Timing"),
                 DesktopDir = shortcuts ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 StartMenuDir = shortcuts ?? Environment.GetFolderPath(Environment.SpecialFolder.Programs),
             };
