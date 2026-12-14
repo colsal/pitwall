@@ -25,20 +25,22 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
 - **Workbook** (requirements R0–R2, plus R3, R5 and R6 built on assumptions):
   - GT tab, one race screen that fits half a 1920-pixel screen
     (`src/pitwall_workbook/race.py`). Each block answers one question, answer first:
-    - tiles for time left, the flag (coloured), laps to go, stops to finish, class position
-      and lap (frozen at the top)
-    - "Our energy": a big pit-by lap, an energy bar, burn (override → green average over the
-      typed number of laps, 4 by default → starting estimate), green pace and full-tank laps
-    - "Pit window": one line ("Laps 52–74 · opens in 6 laps" / "Open now · pit by lap 74" /
-      "No stop needed"), then for a stop now: fill in % and MJ, fuel time, time lost
-      (drive-through loss + fuel time) and burn per lap under yellow (measured)
-    - "What if we save?": the ±15% save table with bars and stops per row
-    - "If a yellow came out now…" / "This yellow: if it lasts…" (by the flag): 1–6 yellow
-      laps, then green laps, pit-by lap and run time
+    - tiles for time left, the flag (coloured), laps to go, min stops, class position and lap
+      (frozen at the top); every number is an energy limit, not a strategy
+    - "Energy": range (laps left on this tank · to lap N · time), an energy bar, burn
+      (override → green average over the typed number of laps → estimate), green pace,
+      full-tank range
+    - "Min-stop window": one line ("Laps 52–74 · opens in 6 laps" / "Open now · last lap 74" /
+      "Finishes on this tank"), then fuel to add now in % and MJ, fuel time, time lost
+      (drive-through loss + fuel time) and burn per lap under FCY (measured)
+    - "Energy change": energy Δ per lap from −15% (save) to +15%, with laps, max lap, time and
+      min stops per row
+    - "If FCY now" / "FCY in progress" (by the flag): 1–6 FCY laps, then green laps, max lap
+      and run time
     - the inputs (light-blue boxes); tank energy and refuel rate blank until the 2027 BoP
     - "Rivals in class": one row per class place, our car bold in its own place; energy left,
-      pit-by lap with its ±15% range, the time it can still run, the save for one more lap
-      (orange at 3% or less), and a 28-lap pit-window strip (key on the heading line)
+      max lap with its ±15% range, the time it can still run, the energy Δ for one more lap
+      (orange at 3% or less), and a 28-lap window strip (key on the heading line)
   - Almost no help text on the sheet: [`gt-tab.md`](gt-tab.md) explains each block. A
       start under yellow (no green lap yet) shows a yellow line asking for a starting burn
       and pace; rivals use ours until they have green laps.
