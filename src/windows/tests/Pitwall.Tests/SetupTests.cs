@@ -386,6 +386,70 @@ namespace Pitwall.Tests
             Assert.Equal("workbook v1 + his notes", File.ReadAllText(_layout.Workbook));
         }
 
+        /// <summary>A build inside a repo checkout (repo\dist\Pitwall), as on a developer PC.</summary>
+        private AppLayout RepoBuild(string repoWorkbook)
+        {
+            string payload = Path.Combine(_root, "repo", "dist", "Pitwall");
+            foreach (string f in Directory.GetFiles(_layout.PayloadDir, "*", SearchOption.AllDirectories))
+                Write(Path.Combine(payload, Path.GetRelativePath(_layout.PayloadDir, f)), File.ReadAllText(f));
+            Write(Path.Combine(_root, "repo", "src", "workbook", "Pitwall.xlsx"), repoWorkbook);
+            return Layout(payload);
+        }
+
+        private AppLayout Layout(string payload) => new AppLayout
+        {
+            PayloadDir = payload,
+            InstallDir = _layout.InstallDir,
+            Home = _layout.Home,
+            LegacyHome = _layout.LegacyHome,
+            HHDocumentsDir = _layout.HHDocumentsDir,
+            HHLocalDir = _layout.HHLocalDir,
+            DesktopDir = _layout.DesktopDir,
+            StartMenuDir = _layout.StartMenuDir,
+        };
+
+        private IReadOnlyList<StepResult> RunFrom(AppLayout layout, DateTime? now = null)
+            => new SetupRunner(layout, M, true, now == null ? null : () => now.Value, null, "1.2.3").Run();
+
+        [Fact]
+        public void A_repo_build_makes_the_shortcut_follow_the_repos_workbook()
+        {
+            AppLayout dev = RepoBuild("workbook from the repo");
+            RunFrom(dev);
+            Assert.Equal("workbook from the repo", File.ReadAllText(_layout.Workbook));
+
+            // The shortcut runs the installed exe, whose payload still holds the build's workbook.
+            AppLayout installed = Layout(_layout.InstallDir);
+            Write(Path.Combine(_root, "repo", "src", "workbook", "Pitwall.xlsx"), "workbook regenerated");
+            var r = RunFrom(installed, new DateTime(2026, 12, 13, 23, 30, 0));
+
+            Assert.Equal(StepStatus.Changed, Step(r, "Workbook").Status);
+            Assert.Equal("workbook regenerated", File.ReadAllText(_layout.Workbook));
+            Assert.Equal("workbook from the repo",
+                         File.ReadAllText(Path.Combine(_layout.ArchiveDir, "Pitwall_20261213_233000.xlsx")));
+            Assert.Equal(StepStatus.Ok, Step(RunFrom(installed), "Workbook").Status);   // and it settles
+        }
+
+        [Fact]
+        public void A_build_outside_a_repo_installs_its_own_workbook()
+        {
+            Run();
+            Assert.Null(_layout.RepoWorkbook);
+            Assert.False(File.Exists(_layout.WorkbookSourceFile));
+            Assert.Equal("workbook v1", File.ReadAllText(_layout.Workbook));
+        }
+
+        [Fact]
+        public void A_recorded_repo_that_is_gone_falls_back_to_the_build()
+        {
+            RunFrom(RepoBuild("workbook from the repo"));
+            Directory.Delete(Path.Combine(_root, "repo"), true);
+
+            RunFrom(Layout(_layout.InstallDir));
+
+            Assert.Equal("workbook v1", File.ReadAllText(_layout.Workbook));
+        }
+
         [Fact]
         public void New_workbook_version_archives_his_copy_first()
         {

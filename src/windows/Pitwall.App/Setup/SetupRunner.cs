@@ -461,9 +461,39 @@ namespace Pitwall.App.Setup
             }
         }
 
+        /// <summary>
+        /// The workbook to install. Installed from a build inside the repo (a developer PC),
+        /// Pitwall remembers the repo's workbook and every launch follows it, so a regenerated
+        /// workbook reaches the shortcut without a rebuild. Anywhere else: this build's own.
+        /// </summary>
+        private string WorkbookToInstall()
+        {
+            string repo = _layout.RepoWorkbook;
+            if (repo != null)
+            {
+                if (_apply)
+                {
+                    Directory.CreateDirectory(_layout.Home);
+                    File.WriteAllText(_layout.WorkbookSourceFile, repo);
+                }
+                return repo;
+            }
+            try
+            {
+                if (File.Exists(_layout.WorkbookSourceFile))
+                {
+                    string recorded = File.ReadAllText(_layout.WorkbookSourceFile).Trim();
+                    if (File.Exists(recorded)) return recorded;
+                }
+            }
+            catch (IOException) { }   // unreadable record: use this build's workbook
+            catch (UnauthorizedAccessException) { }
+            return _layout.PayloadWorkbook;
+        }
+
         private StepResult UpdateWorkbook(string step)
         {
-            string shipped = _layout.PayloadWorkbook;
+            string shipped = WorkbookToInstall();
             if (!File.Exists(shipped))
                 return File.Exists(_layout.Workbook)
                     ? StepResult.Ok(step, "keeping " + _layout.Workbook)

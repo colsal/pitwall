@@ -180,3 +180,14 @@ must stay that way.
 
 **D25. Git: a feature branch per piece of work, small commits that each say why.** (2026-12-13)
 Nothing lands on `main` directly. Each commit can be reverted on its own.
+
+**D26. On a developer PC the shortcut follows the repo's workbook.** (2026-12-13)
+Installed once from a build inside the repo (`dist\Pitwall`), `Pitwall.exe` records
+`src\workbook\Pitwall.xlsx` in `%LOCALAPPDATA%\Pitwall\workbook-source.txt`, and every launch
+installs that file when it changes (archiving the old copy, as for any new version). The
+strategist's PC never has the record, so it gets only the workbook its installer ships.
+_Why:_ the shortcut runs the installed exe, which knew only the workbook it was built with.
+Regenerating the workbook didn't reach it without a rebuild and reinstall, which kept being
+missed, so the user kept opening an old version. Changes to the add-in or the HH plugin
+still need `Install-Pitwall.cmd`; a workbook that calls a `PW.*` function the installed
+add-in lacks shows blanks until then.
