@@ -12,12 +12,14 @@ namespace Pitwall.App.Setup
     {
         public static bool Any(IEnumerable<StepResult> results) => results.Any(r => r.Waits != WaitsFor.Nothing);
 
-        /// <summary>True once a program something waits for has closed: time to run setup again.</summary>
-        public static bool ReadyToApply(IEnumerable<StepResult> results, IProcessProbe processes)
+        /// <summary>True once a program something waits for has closed: time to run setup again.
+        /// Excel can stay open with the workbook closed, so Excel waits also retry every
+        /// <paramref name="retryDue"/> (say once a minute).</summary>
+        public static bool ReadyToApply(IEnumerable<StepResult> results, IProcessProbe processes, bool retryDue = false)
             => results.Any(r => r.Waits switch
             {
                 WaitsFor.HHTiming => !processes.HHTimingRunning,
-                WaitsFor.Excel => !processes.ExcelRunning,
+                WaitsFor.Excel => !processes.ExcelRunning || retryDue,
                 _ => false,
             });
     }

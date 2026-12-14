@@ -173,11 +173,13 @@ namespace Pitwall.App
             if (!first) return 0;
             var runner = new SetupRunner(layout, machine, apply: true);
             IReadOnlyList<StepResult> results = runner.Run();
-            DateTime giveUp = DateTime.UtcNow.AddDays(3);
+            DateTime giveUp = DateTime.UtcNow.AddDays(3), lastTry = DateTime.UtcNow;
             while (PendingUpdates.Any(results) && DateTime.UtcNow < giveUp)
             {
                 System.Threading.Thread.Sleep(TimeSpan.FromSeconds(10));
-                if (!PendingUpdates.ReadyToApply(results, machine.Processes)) continue;
+                bool retryDue = DateTime.UtcNow - lastTry > TimeSpan.FromMinutes(1);
+                if (!PendingUpdates.ReadyToApply(results, machine.Processes, retryDue)) continue;
+                lastTry = DateTime.UtcNow;
                 System.Threading.Thread.Sleep(TimeSpan.FromSeconds(3));   // let it release its files
                 results = new SetupRunner(layout, machine, apply: true).Run();
                 log.Write("background update:");
