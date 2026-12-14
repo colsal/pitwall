@@ -41,6 +41,8 @@ LAP_COLUMNS = [
     "lap_number",
     "lap_time",
     "lap_time_seconds",
+    "elapsed_seconds",
+    "hour_of_day_seconds",
     "crossing_finish_line_in_pit",
     "pit_time_seconds",
     "driver_name",
@@ -52,7 +54,7 @@ LAP_COLUMNS = [
 
 # Bump when the parquet cache's contents change (columns, types, null handling): a cache
 # written by older code is then rebuilt instead of silently served.
-LAPS_CACHE_VERSION = 2
+LAPS_CACHE_VERSION = 3
 
 TABLES = (
     "race_results",
