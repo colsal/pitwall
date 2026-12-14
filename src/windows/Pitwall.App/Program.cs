@@ -85,7 +85,7 @@ namespace Pitwall.App
                     log.Write("opened " + layout.Workbook);
                 }
                 if (mode == Mode.Uninstall && !failed) RemoveProgramFiles(layout, log);
-                if (mode is Mode.Launch or Mode.Setup && PendingUpdates.Any(results)) StartFinisher(log);
+                if (mode is Mode.Launch or Mode.Setup && PendingUpdates.Any(results)) StartFinisher(layout, log);
 
                 if (console || mode is Mode.Check or Mode.Uninstall || results.Any(r => r.NeedsAttention))
                     Report(console, Summary(mode, results, layout), error: failed);
@@ -147,11 +147,13 @@ namespace Pitwall.App
         }
 
         /// <summary>Leave a hidden copy of Pitwall running that finishes the waiting updates.</summary>
-        private static void StartFinisher(Log log)
+        private static void StartFinisher(AppLayout layout, Log log)
         {
             try
             {
-                var psi = new ProcessStartInfo(Environment.ProcessPath, "--finish-updates")
+                // the installed copy: one run from a build folder would lock it against rebuilds
+                string exe = File.Exists(layout.InstalledExe) ? layout.InstalledExe : Environment.ProcessPath;
+                var psi = new ProcessStartInfo(exe, "--finish-updates")
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false,
