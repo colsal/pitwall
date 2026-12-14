@@ -130,6 +130,7 @@ namespace Pitwall.Tests
             };
             Assert.Equal(32, Strategy.MedianStop(stops, false, "drive"), 6);
             Assert.Equal(62, Strategy.MedianStop(stops, false, "loss"), 6);
+            Assert.Equal(2, Strategy.MedianStop(stops, false, "count"), 6);
         }
 
         [Fact]
@@ -286,6 +287,19 @@ namespace Pitwall.Tests
             Assert.Equal("In car", RaceView.Driver(race.R, "96", 2, "in_car"));
             Assert.Equal("", RaceView.Driver(race.R, "96", 1, "in_car"));
             Assert.Null(RaceView.Driver(race.R, "96", 3, "name"));
+        }
+
+        [Fact]
+        public void Field_counts_cars_with_a_class_and_a_lap()
+        {
+            var race = OneStop();
+            race.Row("7", "class", "GTP");
+            race.Lap("7", 1, 95);
+            race.Row("8", "class", "GTP");        // no lap yet: not in the field
+            race.Lap("99", 1, 100);               // no class: not in the field
+            Assert.Equal(2.0, RaceView.Field(race.R, ""));
+            Assert.Equal(1.0, RaceView.Field(race.R, "gtp"));
+            Assert.Null(RaceView.Field(race.R, "LMP2"));
         }
 
         [Fact]

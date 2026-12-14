@@ -28,6 +28,17 @@ namespace Pitwall.Addin
 
         // ---- PW.Pit: one stop of one car --------------------------------------------------
 
+        /// <summary>Cars in the session (one class, or all when cls is empty) that have a class
+        /// and at least one lap logged: the field size the FCY model takes.</summary>
+        public static object Field(JournalReader r, string cls)
+        {
+            var cars = r.LoggedCars().Where(c => r.ClassOf(c) != null && r.Laps(c).Count > 0);
+            if (!string.IsNullOrEmpty(cls))
+                cars = cars.Where(c => string.Equals(r.ClassOf(c), cls, StringComparison.OrdinalIgnoreCase));
+            int n = cars.Count();
+            return n == 0 ? null : (object)(double)n;
+        }
+
         public static object Pit(JournalReader r, string car, string field, int n)
         {
             var stops = Stops(r, car);

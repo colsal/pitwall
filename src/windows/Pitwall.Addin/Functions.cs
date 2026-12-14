@@ -216,6 +216,19 @@ namespace Pitwall.Addin
         private static double Dbl(object o, double fallback) => o is double d ? d : fallback;
 
         /// <summary>
+        /// Cars in the session with at least one lap: all classes, or one.
+        ///   =IFERROR(PW.Field(),"")        -> 47
+        ///   =IFERROR(PW.Field("GTD"),"")   -> 22
+        /// </summary>
+        [ExcelFunction(Name = "PW.Field", Category = Category, Description = "Cars in the session with a lap logged (all, or one class)")]
+        public static object Field(
+            [ExcelArgument(Name = "class", Description = "optional: class as HH names it; empty = every class")] object cls)
+        {
+            string c = cls is string s ? s : "";
+            return View("PW.Field", new object[] { c }, r => RaceView.Field(r, c));
+        }
+
+        /// <summary>
         /// One pit stop of a car, measured from HH. n = 1 is the latest stop.
         ///   =IFERROR(PW.Pit("96","drive"),"")   ' drive-through loss of our last stop, s
         /// field: count | lap | loss | drive | stationary | lane | tires | flag
@@ -233,13 +246,13 @@ namespace Pitwall.Addin
         /// <summary>
         /// Median cost of routine stops, for one car or a whole class.
         ///   =IFERROR(PW.PitLoss("GTD","green"),"")   ' class drive-through loss under green, s
-        /// what: drive (default: loss minus stationary) | loss | stationary | lane
+        /// what: drive (default: loss minus stationary) | loss | stationary | lane | count
         /// </summary>
         [ExcelFunction(Name = "PW.PitLoss", Category = Category, Description = "Median measured pit-stop cost for a car or class")]
         public static object PitLoss(
             [ExcelArgument(Description = "car number, or a class name for the whole class")] string scope,
             [ExcelArgument(Description = "\"green\" (default) or \"yellow\"")] object flag,
-            [ExcelArgument(Description = "drive (default) | loss | stationary | lane")] object what)
+            [ExcelArgument(Description = "drive (default) | loss | stationary | lane | count")] object what)
         {
             bool yellow = flag is string f && f.Equals("yellow", StringComparison.OrdinalIgnoreCase);
             string w = what as string ?? "drive";

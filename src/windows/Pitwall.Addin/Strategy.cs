@@ -149,7 +149,7 @@ namespace Pitwall.Addin
 
         /// <summary>Median cost of routine stops under one flag. what: "drive" (loss minus
         /// stationary: the typed drive-through loss), "loss" (the whole stop), "stationary",
-        /// "lane". NaN when there are none.</summary>
+        /// "lane", or "count" (how many routine stops the median is over). NaN when there are none.</summary>
         public static double MedianStop(IEnumerable<StopInfo> stops, bool yellow, string what)
         {
             var pick = stops.Where(s => s.Yellow == yellow && IsRoutine(s));
@@ -158,6 +158,7 @@ namespace Pitwall.Addin
                 case "loss":       return Median(pick.Select(s => s.LossS));
                 case "stationary": return Median(pick.Select(s => s.StopS));
                 case "lane":       return Median(pick.Select(s => s.LaneS));
+                case "count":      return pick.Count();
                 default:           return Median(pick.Where(s => !double.IsNaN(s.StopS) && s.DriveS > 0).Select(s => s.DriveS));
             }
         }
