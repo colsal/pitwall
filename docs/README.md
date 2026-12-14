@@ -1,31 +1,53 @@
 # Documentation map
 
-_Start here. Last updated: 2026-12-03. Project overview: [root README](../README.md)._
+_Start here. Every doc and code folder is written so that someone new, an engineer or an agent,
+can pick it up cold. Project overview: [root README](../README.md). Agent working rules:
+[`CLAUDE.md`](../CLAUDE.md)._
 
-Docs are ordered by how close they are to what actually runs today.
+## Read first
 
-| | Doc | What it is |
-|---|---|---|
-| **Direction** | [`strategist-requirements.md`](strategist-requirements.md) | The strategist's must-haves (R0 two-tab workbook, R1 fuel-mileage table, R2 rival range board). **Overrides every doc below where they conflict.** |
-| **Reference** | [`api.md`](api.md) | Every interface: `PW.*` worksheet functions, the journal and its channels, the HTTP API. |
-| **Status** | [`bridge-status.md`](bridge-status.md) | Live bridge: what works, what's blocked, how to deploy and test, decisions made. Resume here. |
-| **Testing** | [`test-plan.md`](test-plan.md) | Everything still to prove before race day: test tooling to build, and failure modes that could sink a race (computer, Excel, HH feed, the numbers, updates). |
-| **Plan** | [`bridge-development-plan.md`](bridge-development-plan.md) | Bridge task list (T1–T9) with acceptance criteria and the frozen journal format. |
-| **Component** | [`Pitwall.App/README.md`](../src/windows/Pitwall.App/README.md) | `Pitwall.exe`: what each setup step does, command line, build, sandbox testing. |
-| **Component** | [`src/workbook/README.md`](../src/workbook/README.md) | The race workbook: layout and how to add an analytics section. |
-| **Component** | [`HHTiming.JournalPlugin/README.md`](../src/windows/HHTiming.JournalPlugin/README.md) | The HH plugin: files, build, discovery workflow. |
-| **Component** | [`Pitwall.Addin/README.md`](../src/windows/Pitwall.Addin/README.md) | The Excel add-in: functions, install, .NET runtime requirement. |
-| **Evidence** | [`reference/discovery-iwtc.log`](reference/discovery-iwtc.log), [`reference/discovery-impc.log`](reference/discovery-impc.log) | Raw HH message/field dumps from real WeatherTech and Michelin replays: the evidence behind `channels.jsonc`. |
-| **Vision** | [`vision/live-strategy-architecture.md`](vision/live-strategy-architecture.md) | Earlier full-platform design: race-day narrative, design principles, failure-mode ladder, workstreams. Mostly unbuilt. |
-| **Vision** | [`vision/analytics-engine.md`](vision/analytics-engine.md) | Earlier analytics design: lap-time model, calibration, pit strategy as a game, strategist's board. Unbuilt. |
-
-## Naming
-
-The vision docs predate the code and use older names:
-
-| Vision docs say | Code is |
+| Doc | Read it when |
 |---|---|
-| `HHJournal` plugin | `HHTiming.JournalPlugin` (deploys to `Documents\HH Timing\Plugins\JournalBridge`) |
-| `pitwall.xll` | `Pitwall.Addin` (`Pitwall.Addin64-packed.xll`) |
-| `RaceDay.exe` tray app | `Pitwall.exe` (`src/windows/Pitwall.App/`): setup, repair and launch; no tray |
-| `pitwall` Python analytics plane | Partly: `imsa_api` (HTTP API over historical data and the live journal) plus the Streamlit dashboard |
+| [`status.md`](status.md) | You're picking up the work: what runs today, what's next, known issues, the commands to get going |
+| [`requirements.md`](requirements.md) | You're deciding what to build. The strategist's must-haves (R0–R6). **They override every other doc where they conflict.** |
+| [`decisions.md`](decisions.md) | You're about to change anything structural: why things are the way they are (D1–D25) |
+
+## Reference
+
+| Doc | What's in it |
+|---|---|
+| [`api.md`](api.md) | Every interface: the `PW.*` worksheet functions, the journal and its channels, the HTTP API |
+| [`hh-timing.md`](hh-timing.md) | Everything known about HH Timing: where it keeps files, championships, the telemetry option, replays, the `.hhreplay` format, message names |
+| [`test-plan.md`](test-plan.md) | What still has to be proven before race day, and the race-day failure modes |
+| [`reference/`](reference/) | Raw HH discovery dumps from real WeatherTech and Michelin replays: the evidence behind `channels.jsonc` |
+| [`images/`](images/) | Screenshots used by the root README |
+| [`archive/`](archive/) | Finished plans and the mid-2026 design vision, kept for the reasoning ([its README](archive/README.md)) |
+
+## Code folders
+
+Each has a README: what it is, how to run it, what will bite you.
+
+| Folder | What it is |
+|---|---|
+| [`src/windows/`](../src/windows/) | The live bridge: HH plugin → journal → Excel add-in, plus `Pitwall.exe` |
+| ├ [`HHTiming.JournalPlugin/`](../src/windows/HHTiming.JournalPlugin/) | Writes the journal from inside HH Timing |
+| ├ [`Pitwall.Addin/`](../src/windows/Pitwall.Addin/) | Excel add-in: the `PW.*` functions |
+| ├ [`Pitwall.App/`](../src/windows/Pitwall.App/) | `Pitwall.exe`: installer, repair and launcher |
+| └ [`tools/`](../src/windows/tools/) | Build, dev install, journal simulator |
+| [`src/pitwall_workbook/`](../src/pitwall_workbook/) → [`src/workbook/`](../src/workbook/) | Generator → the committed `Pitwall.xlsx` |
+| [`src/imsa_scraper/`](../src/imsa_scraper/) | Historical results: scraper and aggregator |
+| [`src/imsa_api/`](../src/imsa_api/) | Data layer and HTTP API (historical and live) |
+| [`src/app/`](../src/app/) | Streamlit dashboard |
+| [`tests/`](../tests/) | Python tests (the C# ones are in `src/windows/tests/`) |
+
+## Keeping the docs useful
+
+- **Status** says what is true now. When something changes, edit it; don't append a dated log.
+  `git log` is the history.
+- **A decision** (a choice made on purpose, often after something broke) gets a numbered entry
+  in `decisions.md`. To change one, add a new entry that supersedes it.
+- **New HH findings** go in `hh-timing.md`. New requirements go at the bottom of
+  `requirements.md`, close to how they were asked.
+- **When adding a `PW.*` function, a channel or an endpoint,** update `api.md` in the same commit.
+- **No personal names** of the team or the strategist in the repo, and nothing team-internal
+  (it's public). Say "the strategist" or "the user".
