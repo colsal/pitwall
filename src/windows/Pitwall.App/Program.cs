@@ -25,7 +25,7 @@ namespace Pitwall.App
     /// </summary>
     internal static class Program
     {
-        private enum Mode { Launch, Setup, Check, Uninstall, Help }
+        private enum Mode { Launch, Setup, Check, Uninstall, FinishUpdates, Help }
 
         [STAThread]
         private static int Main(string[] args)
@@ -49,6 +49,7 @@ namespace Pitwall.App
             try
             {
                 Machine machine = WindowsMachine.Create();
+                if (mode == Mode.FinishUpdates) return FinishUpdates(layout, machine, log);
 
                 // Like any installer: the first double-click (or --setup from the Start menu)
                 // asks where to put shortcuts. Console runs stay non-interactive.
@@ -84,6 +85,7 @@ namespace Pitwall.App
                     log.Write("opened " + layout.Workbook);
                 }
                 if (mode == Mode.Uninstall && !failed) RemoveProgramFiles(layout, log);
+                if (mode is Mode.Launch or Mode.Setup && PendingUpdates.Any(results)) StartFinisher(log);
 
                 if (console || mode is Mode.Check or Mode.Uninstall || results.Any(r => r.NeedsAttention))
                     Report(console, Summary(mode, results, layout), error: failed);
@@ -144,6 +146,46 @@ namespace Pitwall.App
             log.Write("scheduled removal of " + layout.InstallDir);
         }
 
+        /// <summary>Leave a hidden copy of Pitwall running that finishes the waiting updates.</summary>
+        private static void StartFinisher(Log log)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Environment.ProcessPath, "--finish-updates")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetTempPath(),
+                };
+                Process.Start(psi)?.Dispose();
+                log.Write("waiting in the background to finish updates");
+            }
+            catch (Exception ex) { log.Write("couldn't start the background update: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Background mode: wait for HH Timing or Excel to close, then run setup again, until
+        /// nothing waits any more (or three days pass). One at a time; silent; logged.
+        /// </summary>
+        private static int FinishUpdates(AppLayout layout, Machine machine, Log log)
+        {
+            using var only = new System.Threading.Mutex(true, @"Local\PitwallFinishUpdates", out bool first);
+            if (!first) return 0;
+            var runner = new SetupRunner(layout, machine, apply: true);
+            IReadOnlyList<StepResult> results = runner.Run();
+            DateTime giveUp = DateTime.UtcNow.AddDays(3);
+            while (PendingUpdates.Any(results) && DateTime.UtcNow < giveUp)
+            {
+                System.Threading.Thread.Sleep(TimeSpan.FromSeconds(10));
+                if (!PendingUpdates.ReadyToApply(results, machine.Processes)) continue;
+                System.Threading.Thread.Sleep(TimeSpan.FromSeconds(3));   // let it release its files
+                results = new SetupRunner(layout, machine, apply: true).Run();
+                log.Write("background update:");
+                foreach (StepResult r in results.Where(r => r.Status != StepStatus.Ok)) log.Write(r.ToString());
+            }
+            return 0;
+        }
+
         private static Mode Parse(string[] args)
         {
             string a = args.Length == 0 ? "" : args[0].TrimStart('-', '/').ToLowerInvariant();
@@ -153,6 +195,7 @@ namespace Pitwall.App
                 "setup" or "install" or "repair" => Mode.Setup,
                 "check" or "status" => Mode.Check,
                 "uninstall" => Mode.Uninstall,
+                "finish-updates" => Mode.FinishUpdates,
                 _ => Mode.Help,
             };
         }
@@ -191,6 +234,7 @@ namespace Pitwall.App
             StepStatus.Ok => "OK     ",
             StepStatus.Changed => mode == Mode.Check ? "TO DO  " : "DONE   ",
             StepStatus.Skipped => "SKIPPED",
+            StepStatus.Pending => "LATER  ",
             StepStatus.Warning => "NOTE   ",
             _ => "PROBLEM",
         };

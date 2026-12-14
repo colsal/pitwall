@@ -325,13 +325,36 @@ namespace Pitwall.Tests
         }
 
         [Fact]
-        public void Plugin_update_waits_while_hh_is_running_and_touches_nothing()
+        public void First_plugin_install_while_hh_is_running_tells_him_to_restart_hh()
         {
             _procs.HHTimingRunning = true;
             var r = Run();
 
             Assert.Equal(StepStatus.Warning, Step(r, "HH plugin").Status);
+            Assert.Equal(WaitsFor.HHTiming, Step(r, "HH plugin").Waits);
             Assert.False(Directory.Exists(_layout.HHPluginDir));
+        }
+
+        [Fact]
+        public void Plugin_update_while_hh_is_running_waits_quietly_then_installs_itself()
+        {
+            Run();
+            Ship(@"plugin\HHTiming.JournalPlugin.dll", "dll v2");
+            _procs.HHTimingRunning = true;
+
+            var r = Run();
+            Assert.Equal(StepStatus.Pending, Step(r, "HH plugin").Status);
+            Assert.False(r.Any(x => x.NeedsAttention));   // no popup: the old plugin keeps recording
+            Assert.True(PendingUpdates.Any(r));
+            Assert.False(PendingUpdates.ReadyToApply(r, _procs));
+            Assert.Equal("dll v1", File.ReadAllText(Path.Combine(_layout.HHPluginDir, "HHTiming.JournalPlugin.dll")));
+
+            _procs.HHTimingRunning = false;                 // HH closes
+            Assert.True(PendingUpdates.ReadyToApply(r, _procs));
+            var after = Run();
+            Assert.Equal(StepStatus.Changed, Step(after, "HH plugin").Status);
+            Assert.False(PendingUpdates.Any(after));
+            Assert.Equal("dll v2", File.ReadAllText(Path.Combine(_layout.HHPluginDir, "HHTiming.JournalPlugin.dll")));
         }
 
         [Fact]
@@ -352,14 +375,19 @@ namespace Pitwall.Tests
         }
 
         [Fact]
-        public void Locked_addin_is_a_warning_and_the_old_one_stays()
+        public void Locked_addin_waits_for_excel_and_the_old_one_stays()
         {
             Run();
             Ship(@"addin\Pitwall.Addin64.xll", "xll64 v2");
             using (new FileStream(_layout.InstalledXll, FileMode.Open, FileAccess.Read, FileShare.None))   // Excel has it loaded
             {
+                _procs.ExcelRunning = true;
                 var r = Run();
-                Assert.Equal(StepStatus.Warning, Step(r, "Excel add-in").Status);
+                Assert.Equal(StepStatus.Pending, Step(r, "Excel add-in").Status);
+                Assert.False(r.Any(x => x.NeedsAttention));
+                Assert.False(PendingUpdates.ReadyToApply(r, _procs));
+                _procs.ExcelRunning = false;
+                Assert.True(PendingUpdates.ReadyToApply(r, _procs));
             }
             Assert.Equal("xll64 v1", File.ReadAllText(_layout.InstalledXll));
             Assert.Equal(StepStatus.Changed, Step(Run(), "Excel add-in").Status);   // Excel closed: updates
