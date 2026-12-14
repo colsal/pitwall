@@ -5,7 +5,7 @@ _Last updated: 2026-12-03._ Three interfaces, one per audience:
 | Interface | For | Where |
 |---|---|---|
 | [`PW.*` worksheet functions](#1-pw-worksheet-functions) | the strategist, in Excel | `src/windows/Pitwall.Addin/Functions.cs` |
-| [The journal](#2-the-journal) | anything that wants the live feed | `Documents\Pitwall\Journals\<session>\journal.csv` |
+| [The journal](#2-the-journal) | anything that wants the live feed | `%LOCALAPPDATA%\Pitwall\Journals\<session>\journal.csv` |
 | [HTTP API](#3-http-api) | scripts, dashboards, future analytics | `src/imsa_api/` (`uv run imsa-api`) |
 
 ---
@@ -87,8 +87,9 @@ seq,ts_utc,source,car,channel,value
 - The schema is **frozen**. It grows only by new `channel` values.
 - `current.txt` in the journals folder names the active journal. A new HH session starts a
   new journal, and old ones are gzipped.
-- The journals folder is `Documents\Pitwall\Journals`, or `journalRoot` in
-  `Documents\Pitwall\config.json`. `PITWALL_HOME` moves `Documents\Pitwall`.
+- The journals folder is `%LOCALAPPDATA%\Pitwall\Journals`, or `journalRoot` in
+  `%LOCALAPPDATA%\Pitwall\config.json`. `PITWALL_HOME` moves `%LOCALAPPDATA%\Pitwall`.
+  (Builds before 2026-12-13 used `Documents\Pitwall`; `Pitwall.exe` moves it on its next launch.)
 - `plugin_heartbeat` rows (car `*`) every few seconds are what LIVE/STALE/OFFLINE measure.
 - Unchanged values aren't repeated: a row means the value changed.
 

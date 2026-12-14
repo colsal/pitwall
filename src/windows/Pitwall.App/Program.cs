@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -16,11 +17,11 @@ namespace Pitwall.App
     ///   Pitwall.exe              set up / repair whatever needs it, then open the race workbook
     ///   Pitwall.exe --setup      set up / repair only (used by the installer script)
     ///   Pitwall.exe --check      report what's installed and what would change; changes nothing
-    ///   Pitwall.exe --uninstall  remove the Excel registration, the .NET setting and the shortcuts
+    ///   Pitwall.exe --uninstall  remove Pitwall (Settings > Apps runs this); keeps the workbook and journals
     ///
     /// Run from a console, it prints its report there; double-clicked, it stays silent unless
     /// something needs the strategist's attention. Every run is logged to
-    /// Documents\Pitwall\launcher.log.
+    /// %LOCALAPPDATA%\Pitwall\launcher.log.
     /// </summary>
     internal static class Program
     {
@@ -48,11 +49,39 @@ namespace Pitwall.App
             try
             {
                 Machine machine = WindowsMachine.Create();
-                var runner = new SetupRunner(layout, machine, apply: mode != Mode.Check);
+
+                // Like any installer: the first double-click (or --setup from the Start menu)
+                // asks where to put shortcuts. Console runs stay non-interactive.
+                AppSettings choices = null;
+                bool firstInstall = mode == Mode.Launch && !layout.Installed && !layout.RunningFromInstallDir;
+                if (!console && (firstInstall || mode == Mode.Setup))
+                {
+                    choices = InstallForm.Ask(layout, reinstall: !firstInstall);
+                    if (choices == null) { log.Write("setup cancelled"); return 0; }
+                }
+                if (mode == Mode.Uninstall && !console
+                    && MessageBox.Show("Remove Pitwall from this PC?\n\nYour workbook and race journals are kept in\n"
+                                       + layout.Home, "Uninstall Pitwall", MessageBoxButtons.YesNo,
+                                       MessageBoxIcon.Question) != DialogResult.Yes)
+                    return 0;
+
+                var runner = new SetupRunner(layout, machine, apply: mode != Mode.Check, choices: choices);
                 log.Write("start " + mode + " from " + layout.PayloadDir);
 
                 IReadOnlyList<StepResult> results = mode == Mode.Uninstall ? runner.Uninstall() : runner.Run();
                 foreach (StepResult r in results) log.Write(r.ToString());
+
+                // No .NET for the add-in: offer to install it, then check everything again.
+                if (!console && mode is Mode.Launch or Mode.Setup && RuntimeMissing(results))
+                {
+                    var (outcome, detail) = RuntimeInstaller.Offer(machine.Excel.ExcelIs64Bit, log.Write);
+                    log.Write(".NET install: " + outcome + (detail == null ? "" : " - " + detail));
+                    if (outcome == RuntimeInstaller.Outcome.Installed)
+                    {
+                        results = runner.Run();
+                        foreach (StepResult r in results) log.Write(r.ToString());
+                    }
+                }
 
                 bool failed = results.Any(r => r.Status == StepStatus.Failed);
                 if (mode == Mode.Launch && !failed)
@@ -60,6 +89,7 @@ namespace Pitwall.App
                     ExcelLauncher.Open(layout.Workbook, machine);
                     log.Write("opened " + layout.Workbook);
                 }
+                if (mode == Mode.Uninstall && !failed) RemoveProgramFiles(layout, log);
 
                 if (console || mode is Mode.Check or Mode.Uninstall || results.Any(r => r.NeedsAttention))
                     Report(console, Summary(mode, results, layout), error: failed);
@@ -71,6 +101,29 @@ namespace Pitwall.App
                 Report(console, "Pitwall couldn't start:\n\n" + ex.Message + "\n\nDetails: " + layout.LogFile, error: true);
                 return 2;
             }
+        }
+
+        private static bool RuntimeMissing(IEnumerable<StepResult> results) =>
+            results.Any(r => r.Step == ".NET runtime" && r.Status == StepStatus.Failed);
+
+        /// <summary>
+        /// Delete the installed program folder (and the add-in copy in Home) once this process
+        /// has exited: a running exe can't delete itself, so a hidden cmd waits a few seconds
+        /// and then removes the folder. Data in Home (workbook, journals) is kept.
+        /// </summary>
+        private static void RemoveProgramFiles(AppLayout layout, Log log)
+        {
+            try { Directory.Delete(layout.AddinDir, recursive: true); } catch { /* Excel may hold it until it restarts */ }
+            if (!Directory.Exists(layout.InstallDir)) return;
+            var psi = new ProcessStartInfo("cmd.exe")
+            {
+                Arguments = $"/c ping 127.0.0.1 -n 4 > nul & rmdir /s /q \"{layout.InstallDir}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetTempPath(),   // never inside the folder being removed
+            };
+            Process.Start(psi)?.Dispose();
+            log.Write("scheduled removal of " + layout.InstallDir);
         }
 
         private static Mode Parse(string[] args)
@@ -90,7 +143,7 @@ namespace Pitwall.App
             "Pitwall.exe              set up / repair, then open the race workbook\n" +
             "Pitwall.exe --setup      set up / repair only\n" +
             "Pitwall.exe --check      show what's installed; changes nothing\n" +
-            "Pitwall.exe --uninstall  remove Excel registration, .NET setting and shortcuts";
+            "Pitwall.exe --uninstall  remove Pitwall; keeps your workbook and race data";
 
         private static string Summary(Mode mode, IReadOnlyList<StepResult> results, AppLayout layout)
         {

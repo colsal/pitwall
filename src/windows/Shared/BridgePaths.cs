@@ -10,13 +10,16 @@ namespace Pitwall.Bridge
     /// .csproj), so the producer and the consumer can never disagree about the
     /// journal location - the bug that duplicated paths would otherwise invite.
     ///
-    ///   Home       %USERPROFILE%\Documents\Pitwall      (the standalone app home)
+    ///   Home       %LOCALAPPDATA%\Pitwall               (the app's own data folder)
     ///   Config     Home\config.json                     (optional; overrides journalRoot)
     ///   Journals   Home\Journals                        (or config "journalRoot")
     ///   Pointer    &lt;JournalRoot&gt;\current.txt            (names the active journal.csv)
     ///
     /// Everything Pitwall writes on the user's machine lives under Home, so the app
-    /// is "set and forget": one folder to back up, relocate, or clear.
+    /// is "set and forget": one folder to back up, relocate, or clear. Like any Windows
+    /// app it keeps that folder in AppData, never in the user's Documents. (Before
+    /// 2026-12 it was Documents\Pitwall; the launcher moves an old one across, see
+    /// LegacyHome.)
     ///
     /// NOTE: this does NOT cover where the plugin DLL is installed - HH dictates that
     /// (Documents\HH Timing\Plugins\...). Only Pitwall's own data lives under Home.
@@ -31,10 +34,15 @@ namespace Pitwall.Bridge
             {
                 string overridden = Environment.GetEnvironmentVariable("PITWALL_HOME");
                 return string.IsNullOrWhiteSpace(overridden)
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pitwall")
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pitwall")
                     : overridden;
             }
         }
+
+        /// <summary>Where older builds kept everything (Documents\Pitwall). Only the launcher
+        /// reads this, to move an existing install's workbook and journals into Home.</summary>
+        public static string LegacyHome =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Pitwall");
 
         /// <summary>Optional config file. Absent is normal - defaults apply.</summary>
         public static string ConfigFile => Path.Combine(Home, "config.json");

@@ -5,7 +5,8 @@
 .DESCRIPTION
   Produces (default) <repo>\dist\Pitwall:
 
-    Pitwall.exe                     the launcher (framework-dependent single file)
+    Pitwall.exe                     the launcher (self-contained single file: runs with no .NET installed,
+                                    and installs the runtime the Excel add-in needs if it's missing)
     addin\Pitwall.Addin64.xll       Excel add-in, 64-bit Excel
     addin\Pitwall.Addin32.xll       Excel add-in, 32-bit Excel
     plugin\...                      HH Timing plugin (DLL, PluginInfo.json, channels.jsonc)
@@ -53,7 +54,8 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 # --- launcher ----------------------------------------------------------------
 Write-Host "  launcher"
 Invoke-Dotnet publish (Join-Path $winDir 'Pitwall.App\Pitwall.App.csproj') -c Release -r win-x64 `
-  --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o $Out
+  --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $Out
 
 # --- Excel add-in --------------------------------------------------------------
 Write-Host "  Excel add-in"

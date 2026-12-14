@@ -145,14 +145,31 @@ namespace Pitwall.Tests
     internal sealed class FakeShortcuts : IShortcuts
     {
         public readonly Dictionary<string, ShortcutInfo> Links = new Dictionary<string, ShortcutInfo>(StringComparer.OrdinalIgnoreCase);
-        public ShortcutInfo Read(string lnk) => Links.TryGetValue(lnk, out ShortcutInfo l) ? l : null;
+        // A link exists only while its file does, so deleting the file (as the user or
+        // setup would) removes it.
+        public ShortcutInfo Read(string lnk) => File.Exists(lnk) && Links.TryGetValue(lnk, out ShortcutInfo l) ? l : null;
         public string ReadTarget(string lnk) => Read(lnk)?.Target;
-        public void Write(string lnk, string target, string d)
+        public void Write(string lnk, string target, string d) => Put(lnk, new ShortcutInfo(target, ""));
+        public void Put(string lnk, ShortcutInfo info)
         {
-            Links[lnk] = new ShortcutInfo(target, "");
+            Links[lnk] = info;
             Directory.CreateDirectory(Path.GetDirectoryName(lnk));
-            File.WriteAllText(lnk, target);    // so Uninstall can find and delete it
+            File.WriteAllText(lnk, info.Target);
         }
+    }
+
+    internal sealed class FakeApps : IAppsList
+    {
+        public AppsEntry Entry;
+        public AppsEntry Read() => Entry;
+        public void Write(AppsEntry e) => Entry = e;
+        public void Delete() => Entry = null;
+    }
+
+    internal sealed class FakeRuntimes : IRuntimeProbe
+    {
+        public int X64 = 8, X86 = 0;
+        public int NetCoreMajor(bool x64) => x64 ? X64 : X86;
     }
 
     public class SetupRunnerTests : IDisposable
@@ -163,6 +180,8 @@ namespace Pitwall.Tests
         private readonly FakeEnv _env = new FakeEnv();
         private readonly FakeProcesses _procs = new FakeProcesses();
         private readonly FakeShortcuts _links = new FakeShortcuts();
+        private readonly FakeApps _apps = new FakeApps();
+        private readonly FakeRuntimes _runtimes = new FakeRuntimes();
 
         public SetupRunnerTests()
         {
@@ -170,7 +189,8 @@ namespace Pitwall.Tests
             {
                 PayloadDir = Path.Combine(_root, "dist"),
                 InstallDir = Path.Combine(_root, "programs", "Pitwall"),
-                Home = Path.Combine(_root, "docs", "Pitwall"),
+                Home = Path.Combine(_root, "appdata", "Pitwall"),
+                LegacyHome = Path.Combine(_root, "docs", "Pitwall"),
                 HHDocumentsDir = Path.Combine(_root, "docs", "HH Timing"),
                 DesktopDir = Path.Combine(_root, "desktop"),
                 StartMenuDir = Path.Combine(_root, "start"),
@@ -194,10 +214,10 @@ namespace Pitwall.Tests
             File.WriteAllText(path, text);
         }
 
-        private Machine M => new Machine(_excel, _env, _procs, _links);
+        private Machine M => new Machine(_excel, _env, _procs, _links, _apps, _runtimes);
 
-        private IReadOnlyList<StepResult> Run(bool apply = true, DateTime? now = null)
-            => new SetupRunner(_layout, M, apply, now == null ? null : () => now.Value).Run();
+        private IReadOnlyList<StepResult> Run(bool apply = true, DateTime? now = null, AppSettings choices = null)
+            => new SetupRunner(_layout, M, apply, now == null ? null : () => now.Value, choices, "1.2.3").Run();
 
         private static StepResult Step(IEnumerable<StepResult> rs, string name) => rs.Single(r => r.Step == name);
 
@@ -206,11 +226,14 @@ namespace Pitwall.Tests
         {
             var r = Run();
 
-            Assert.All(r, x => Assert.Equal(StepStatus.Changed, x.Status));
+            Assert.All(r.Where(x => x.Step is not ("Data folder" or ".NET setting" or ".NET runtime")),
+                       x => Assert.Equal(StepStatus.Changed, x.Status));
             Assert.Equal("exe v1", File.ReadAllText(_layout.InstalledExe));
             Assert.Equal("xll64 v1", File.ReadAllText(_layout.InstalledXll));
             Assert.Equal(new[] { ExcelAddinList.EntryFor(_layout.InstalledXll) }, _excel.Entries);
-            Assert.Equal("Major", _env.Get("DOTNET_ROLL_FORWARD"));
+            Assert.Null(_env.Get("DOTNET_ROLL_FORWARD"));   // the add-in picks its own runtime now
+            Assert.Equal($"\"{_layout.InstalledExe}\" --uninstall", _apps.Entry.UninstallCommand);
+            Assert.Equal("1.2.3", _apps.Entry.Version);
             Assert.Equal("dll v1", File.ReadAllText(Path.Combine(_layout.HHPluginDir, "HHTiming.JournalPlugin.dll")));
             Assert.Equal("workbook v1", File.ReadAllText(_layout.Workbook));
             Assert.Equal("workbook v1", File.ReadAllText(_layout.TemplateCopy));
@@ -223,9 +246,9 @@ namespace Pitwall.Tests
         {
             // What 2026-12-05 setup left on the Desktop: our exe, but the retired PowerShell
             // launcher's arguments, so a double-click showed the usage text.
-            _links.Links[_layout.DesktopShortcut] = new ShortcutInfo(_layout.InstalledExe,
-                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"Start-Pitwall.ps1\"");
-            _links.Links[_layout.StartMenuShortcut] = new ShortcutInfo(_layout.InstalledExe, "");
+            _links.Put(_layout.DesktopShortcut, new ShortcutInfo(_layout.InstalledExe,
+                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"Start-Pitwall.ps1\""));
+            _links.Put(_layout.StartMenuShortcut, new ShortcutInfo(_layout.InstalledExe, ""));
 
             var r = Run().Single(x => x.Step == "Shortcuts");
 
@@ -251,12 +274,14 @@ namespace Pitwall.Tests
         {
             var r = Run(apply: false);
 
-            Assert.All(r, x => Assert.Equal(StepStatus.Changed, x.Status));
+            Assert.All(r.Where(x => x.Step is not ("Data folder" or ".NET setting" or ".NET runtime")),
+                       x => Assert.Equal(StepStatus.Changed, x.Status));
             Assert.False(Directory.Exists(_layout.InstallDir));
             Assert.False(Directory.Exists(_layout.Home));
             Assert.Empty(_excel.Entries);
             Assert.Empty(_env.Vars);
             Assert.Empty(_links.Links);
+            Assert.Null(_apps.Entry);
         }
 
         [Fact]
@@ -396,12 +421,141 @@ namespace Pitwall.Tests
 
             var r = new SetupRunner(_layout, M).Uninstall();
 
-            Assert.All(r, x => Assert.Equal(StepStatus.Changed, x.Status));
+            Assert.All(r.Where(x => x.Step != ".NET setting"), x => Assert.Equal(StepStatus.Changed, x.Status));
             Assert.Equal(new[] { "/R \"solver.xlam\"" }, _excel.Entries);
-            Assert.Null(_env.Get("DOTNET_ROLL_FORWARD"));
             Assert.False(File.Exists(_layout.DesktopShortcut));
+            Assert.False(Directory.Exists(_layout.HHPluginDir));
+            Assert.Null(_apps.Entry);
             Assert.True(File.Exists(_layout.Workbook));
             Assert.All(new SetupRunner(_layout, M).Uninstall(), x => Assert.Equal(StepStatus.Ok, x.Status));
+        }
+
+        [Fact]
+        public void Uninstall_leaves_the_plugin_while_hh_is_running()
+        {
+            Run();
+            _procs.HHTimingRunning = true;
+            var r = new SetupRunner(_layout, M).Uninstall();
+            Assert.Equal(StepStatus.Warning, Step(r, "HH plugin").Status);
+            Assert.True(Directory.Exists(_layout.HHPluginDir));
+        }
+
+        // ---- the old user-wide .NET setting ---------------------------------------------
+
+        [Fact]
+        public void Old_roll_forward_variable_is_removed()
+        {
+            _env.Set("DOTNET_ROLL_FORWARD", "Major");
+            Assert.Equal(StepStatus.Changed, Step(Run(), ".NET setting").Status);
+            Assert.Null(_env.Get("DOTNET_ROLL_FORWARD"));
+        }
+
+        [Fact]
+        public void Someone_elses_roll_forward_value_is_left_alone()
+        {
+            _env.Set("DOTNET_ROLL_FORWARD", "LatestMajor");
+            Assert.Equal(StepStatus.Ok, Step(Run(), ".NET setting").Status);
+            Assert.Equal("LatestMajor", _env.Get("DOTNET_ROLL_FORWARD"));
+        }
+
+        // ---- .NET runtime for the add-in ---------------------------------------------------
+
+        [Theory]
+        [InlineData(true, 10, 0, StepStatus.Ok)]
+        [InlineData(true, 6, 0, StepStatus.Failed)]     // only the old .NET 6: the add-in can't load
+        [InlineData(false, 10, 0, StepStatus.Failed)]   // 32-bit Excel needs the x86 runtime
+        [InlineData(false, 10, 8, StepStatus.Ok)]
+        public void Runtime_must_match_excels_bitness(bool excel64, int x64, int x86, StepStatus expected)
+        {
+            _excel.ExcelIs64Bit = excel64;
+            _runtimes.X64 = x64; _runtimes.X86 = x86;
+            Assert.Equal(expected, Step(Run(), ".NET runtime").Status);
+        }
+
+        // ---- shortcuts like any installed app --------------------------------------------
+
+        [Fact]
+        public void Shortcut_the_user_deleted_is_not_brought_back()
+        {
+            Run();
+            File.Delete(_layout.DesktopShortcut);
+
+            var r = Run();
+
+            Assert.Equal(StepStatus.Ok, Step(r, "Shortcuts").Status);
+            Assert.False(File.Exists(_layout.DesktopShortcut));
+            Assert.True(File.Exists(_layout.StartMenuShortcut));
+        }
+
+        [Fact]
+        public void Install_choices_are_honoured_and_remembered()
+        {
+            Run(choices: new AppSettings(DesktopShortcut: false, StartMenuShortcut: true));
+
+            Assert.False(File.Exists(_layout.DesktopShortcut));
+            Assert.True(File.Exists(_layout.StartMenuShortcut));
+            Assert.Equal(new AppSettings(false, true), AppSettings.Load(_layout.SettingsFile));
+            Assert.Equal(StepStatus.Ok, Step(Run(), "Shortcuts").Status);   // a later launch keeps them
+
+            Run(choices: new AppSettings(true, false));                       // setup again, flipped
+            Assert.True(File.Exists(_layout.DesktopShortcut));
+            Assert.False(File.Exists(_layout.StartMenuShortcut));
+        }
+
+        // ---- moving an old Documents\Pitwall into AppData ------------------------------
+
+        private string Legacy(string rel) => Path.Combine(_layout.LegacyHome, rel);
+
+        [Fact]
+        public void Old_documents_folder_moves_into_appdata_with_his_edits()
+        {
+            Write(Legacy("Pitwall.xlsx"), "workbook v1 + his notes");
+            Write(Legacy(@"Template\Pitwall.xlsx"), "workbook v1");
+            Write(Legacy(@"Journals\2026-12-03_110624\journal.csv"), "seq,ts_utc,source,car,channel,value");
+            Write(Legacy(@"Journals\current.txt"), @"C:\old\journal.csv");
+            Write(Legacy(@"Archive\Pitwall_20261202.xlsx"), "older");
+            Write(Legacy(@"Addin\Pitwall.Addin.xll"), "old xll");
+            Write(Legacy("launcher.log"), "log");
+
+            var r = Run();
+
+            Assert.Equal(StepStatus.Changed, Step(r, "Data folder").Status);
+            Assert.Equal(StepStatus.Ok, Step(r, "Workbook").Status);          // his copy kept, not replaced
+            Assert.Equal("workbook v1 + his notes", File.ReadAllText(_layout.Workbook));
+            Assert.True(File.Exists(Path.Combine(_layout.JournalsDir, "2026-12-03_110624", "journal.csv")));
+            Assert.False(File.Exists(Path.Combine(_layout.JournalsDir, "current.txt")));
+            Assert.True(File.Exists(Path.Combine(_layout.ArchiveDir, "Pitwall_20261202.xlsx")));
+            Assert.False(Directory.Exists(_layout.LegacyHome));                // nothing left behind
+            Assert.Equal(StepStatus.Ok, Step(Run(), "Data folder").Status);
+        }
+
+        [Fact]
+        public void Open_workbook_in_documents_waits_and_no_fresh_copy_takes_its_place()
+        {
+            Write(Legacy("Pitwall.xlsx"), "his workbook");
+            Write(Legacy(@"Template\Pitwall.xlsx"), "workbook v1");
+            using (new FileStream(Legacy("Pitwall.xlsx"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var r = Run();
+                Assert.Equal(StepStatus.Warning, Step(r, "Data folder").Status);
+                Assert.Equal(StepStatus.Warning, Step(r, "Workbook").Status);
+                Assert.False(File.Exists(_layout.Workbook));
+            }
+            Run();   // Excel closed
+            Assert.Equal("his workbook", File.ReadAllText(_layout.Workbook));
+        }
+
+        [Fact]
+        public void A_fresh_workbook_already_in_appdata_is_archived_not_lost()
+        {
+            Run();                                                             // new build installed first
+            Write(Legacy("Pitwall.xlsx"), "his workbook");                     // then his old folder shows up
+
+            Run(now: new DateTime(2026, 12, 13, 20, 0, 0));
+
+            Assert.Equal("his workbook", File.ReadAllText(_layout.Workbook));
+            Assert.Equal("workbook v1", File.ReadAllText(
+                Path.Combine(_layout.ArchiveDir, "Pitwall_20261213_200000_before_move.xlsx")));
         }
     }
 }

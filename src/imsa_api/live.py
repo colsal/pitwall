@@ -2,8 +2,8 @@
 
 Journal: <root>/<session>/journal.csv with columns seq, ts_utc, source, car, channel, value
 (frozen schema). <root>/current.txt names the active journal. <root> is
-Documents/Pitwall/Journals, or config.json's "journalRoot", with PITWALL_HOME overriding
-Documents/Pitwall - the same rules as Shared/BridgePaths.cs.
+%LOCALAPPDATA%/Pitwall/Journals, or config.json's "journalRoot", with PITWALL_HOME overriding
+%LOCALAPPDATA%/Pitwall - the same rules as Shared/BridgePaths.cs.
 """
 
 from __future__ import annotations
@@ -22,7 +22,10 @@ OFFLINE_AFTER_S = 60
 
 def pitwall_home() -> Path:
     override = os.environ.get("PITWALL_HOME")
-    return Path(override) if override else Path.home() / "Documents" / "Pitwall"
+    if override:
+        return Path(override)
+    local = os.environ.get("LOCALAPPDATA")
+    return Path(local) / "Pitwall" if local else Path.home() / "AppData" / "Local" / "Pitwall"
 
 
 def journal_root() -> Path:
