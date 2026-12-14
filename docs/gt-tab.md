@@ -3,63 +3,74 @@
 The sheet itself carries almost no explanation, on purpose: the strategist knows the race. This
 page is the detail behind each block, for anyone who wants it.
 
+Every number here is an **energy limit**: the most laps a tank allows, the fewest stops
+energy forces, the window in which that minimum is still possible. Tires, driver times, an
+undercut or track position can make an earlier or extra stop the right call; that's the
+strategist's decision on top of these limits, not something the sheet claims to know.
+
 ## Top
 
 - **Status** (LIVE / STALE / OFFLINE) and how many seconds ago the feed last updated. Live cells
   go blank when the feed is down; typed values always win over live ones.
-- **Tiles:** time left, flag, laps to go, stops to finish, class position, lap.
+- **Tiles:** time left, flag, laps to go, min stops, class position, lap.
   Laps to go = time left ÷ our green pace, rounded up. The flag falls when the overall leader
   crosses after time expires and we finish on our next crossing, so it can be one lap out.
+  **Min stops** = the fewest stops energy allows from here: ⌈(laps to go − range) ÷ full-tank
+  range⌉.
 - **Yellow line under the tiles** appears only when the sheet can't work things out: no green
   lap yet (a start under yellow, for example), so there's no burn or pace to go on. Type a
   starting burn/lap and green pace in **Your inputs** and the sheet fills in at once; the first
   green laps replace them.
 
-## Our energy
+## Energy
 
 - Energy is % of tank, from green laps only (yellow laps would drag the average down).
+- **Range**: laps left on this tank before it's empty (less any reserve), the lap that is, and
+  the time at green pace.
 - Burn: your override, else the average of the last N green laps (**Laps to average**, 4 by
-  default), else your starting estimate. The note under the bar says which one is in use. Pace
-  works the same way.
+  default), else your starting estimate. The note says which: "4-lap green average", "Burn
+  estimated", "Burn overridden" (and "pace estimated" until a green lap gives a pace).
+- **Full-tank range**: laps a full tank lasts at this burn.
 
-## Pit window
+## Min-stop window
 
-- One line: the laps we can stop in without adding a stop to the finish ("Laps 52–74 · opens
-  in 6 laps"), "Open now · pit by lap 74" (green) once we're inside it, or "No stop needed to the
-  finish". 52 is the first lap where the remaining full tanks still reach the flag; 74 is the
-  last lap this tank reaches.
-- If we pit now: the fill to the finish (or a full tank) in % and in MJ, the number the fuel rig
-  takes, and the fuel time at the refuel rate.
+- One line: the laps in which we can stop and still finish on the minimum number of stops
+  ("Laps 52–74 · opens in 6 laps"), "Open now · last lap 74" (green) once we're inside it, or
+  "Finishes on this tank". 52 is the first lap from which the remaining full tanks still reach
+  the flag; 74 is the last lap this tank reaches. Stopping earlier is possible; it costs an
+  extra stop on energy alone.
+- **Fuel to add now**: what a stop this lap needs to reach the finish (or a full tank), in % and
+  in MJ, the number the fuel rig takes; **fuel time** at the refuel rate.
 - **Time lost** = the drive-through loss (typed: pit lane plus slowing in and speeding out,
-  green or yellow by the flag) + the fuel time.
-- **Burn/lap under yellow**: HH's yellow average for our car, else the average of our own
-  yellow laps; until a yellow lap is seen, 35% of the green burn.
+  green or yellow by the flag) + the fuel time. Blank until those inputs are typed.
+- **Burn/lap under FCY**: HH's yellow average for our car, else the average of our own yellow
+  laps; until a yellow lap is seen, 35% of the green burn.
 
-## What if we save?
+## Energy change
 
-- **Save** is how much further the energy goes: +10% means 10% more laps from the same energy,
-  so the per-lap burn is burn ÷ 1.10. Negative rows are using more.
+- **Energy Δ** is the change in energy per lap: −10% means 10% less per lap (a save), +10% means
+  10% more. Per lap, laps on this tank, the max lap, the time and the min stops for each.
 - The green row is the smallest save that drops a stop.
 - Time adds your lap-time cost of saving, if you type one in Your inputs.
 
-## If a yellow came out now / This yellow
+## FCY
 
-Under green: what happens if a yellow came out now and lasted 1–6 laps. Under a yellow: the
-same for this one. Each row: green laps left once it ends, the lap we'd have to pit by, and the
-run time, burning the yellow rate meanwhile.
+Under green, **If FCY now**: what happens if a full-course yellow came out now and lasted 1–6
+laps. Under a yellow, **FCY in progress**: the same for this one. Each row: green laps left once
+it ends, the max lap, and the run time, burning the FCY rate meanwhile.
 
 ## Rivals in class
 
 - One row per class place, our car included (bold on a pale band). Each car's own green burn
   and pace; until a car has green laps of its own, it uses ours.
-- **Pit by** is the lap it must stop by; the bracket is the same if it burns 15% more or less
-  (the "Rival burn range" input).
+- **Max lap** is the last lap its energy reaches; the bracket is the same if it burns 15% more
+  or less (the "Rival burn range" input).
 - **Runs** is how long it can still run.
-- **Save for +1 lap** is how much that car would have to save to stay out one more lap. Orange
-  at 3% or less: it can easily stop a lap later than its pit-by lap says.
-- **Strip**, one box per lap from now, key on the heading line: grey = stopping then adds a
-  stop, green = window open, amber = its last 3 laps, red = out of energy, white = the race is
-  over.
+- **+1 lap at Δ**: the energy-per-lap change that buys that car one more lap ("−3%": it can stay
+  out a lap longer by using 3% less a lap). Orange at 3% or less.
+- **Strip**, one box per lap from now, key on the heading line: before window (stopping then
+  costs it an extra stop), in window, final 3 laps (of its energy), out of energy; white = the
+  race is over.
 
 ## Your inputs and car and track
 

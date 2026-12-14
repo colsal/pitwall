@@ -270,6 +270,28 @@ each line.
 - ✅ "The labels for that are just far lower than the graphs." → the strip's key sits on the
   heading line.
 
+**Second pass (2026-12-14), done:**
+- ✅ "Change the title to energy or something cleaner. Pit by lap should be … the max number of
+  laps we can run before we run out of fuel." → **Energy**; **Range** (37 laps · to lap 49 ·
+  time); "Full tank" → **Full-tank range**; the burn note reads "4-lap green average".
+- ✅ "If we pit now, fill … not super obvious." → **Fuel to add now**.
+- ✅ "What if we save … title something like energy change, and instead of save, write something
+  like energy delta … these are very smart analytical people." → **Energy change**, column
+  **Energy Δ**, now a true per-lap change: energy per lap = burn × (1 + Δ), −10% is a save.
+  (Before, +10% meant "10% more laps", burn ÷ 1.10; R1's own example still holds: 10 left at
+  1 a lap gives 11 / 10 / 8 laps at −15% / 0 / +15%.)
+- ✅ "If a yellow came out now … something a professional would want to see." → **If FCY now** /
+  **FCY in progress**, columns FCY laps / Green after / Max lap / Run time.
+- ✅ "I don't get what the last 3 is … the adds a stop." → strip key: before window, in window,
+  final 3 laps, out of energy.
+- ✅ "Save for +1 lap … put it next to runs." → **+1 lap at Δ** ("−3%"), beside Runs.
+- ✅ "Fuel isn't the only thing … tires, driver changes … undercut … speak more in absolutes …
+  maximum stops or minimum stops." → everything is labelled as an energy limit: **Min stops**,
+  **Min-stop window** ("Open now · last lap 74", "Finishes on this tank"), **Max lap** in every
+  table; [gt-tab.md](gt-tab.md) says so up front.
+- Kept as the user asked: drive-through loss green/yellow, tank energy and refuel rate (the
+  strategist has the numbers).
+
 **Open, to decide with the user:**
 - The strip: "I don't really get what it's saying … half the lines are just gray … not sure this
   is really what we want to be showing." Grey means stopping on that lap adds a stop (true for

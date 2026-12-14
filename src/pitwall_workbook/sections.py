@@ -213,7 +213,8 @@ def fuel_inputs(tab: Tab) -> None:
 
 
 def mileage_spread(tab: Tab) -> None:
-    """R1: laps, pit-by lap and time if we stretch or lose mileage, −15% to +15% in 2.5% steps.
+    """R1: laps, pit-by lap and time if energy per lap changes by −15% to +15% (2.5% steps;
+    negative = saving).
 
     Starts from the same fuel left, reserve and burn as "To the pit stop" (so the 0% row
     matches it). Time uses today's green pace on every row: saving usually costs lap time,
@@ -224,15 +225,16 @@ def mileage_spread(tab: Tab) -> None:
     usable = f"MAX(0,{n('left')}-{n('reserve')})"
     ok = f"AND(ISNUMBER({n('left')}),ISNUMBER({n('burn')}),{n('burn')}>0)"
 
-    tab.heading("What if we save?", width=5)
-    tab.cells(["Save", "Per lap", "Laps", "Pit by lap", "Time"], font=BOLD)
+    tab.heading("Energy change", width=5)
+    tab.cells(["Energy Δ", "Per lap", "Laps", "Pit by lap", "Time"], font=BOLD)
     for m in MILEAGE_STEPS:
         r = tab.row
+        per_lap = f"({n('burn')}*(1+A{r}))"
         tab.cells(
             [
                 m,
-                guarded(f'IF({ok},{n("burn")}/(1+A{r}),"")'),
-                guarded(f'IF({ok},{_whole_laps(usable, n("burn"), f"+A{r}")},"")'),
+                guarded(f'IF({ok},{n("burn")}*(1+A{r}),"")'),
+                guarded(f'IF({ok},{_whole_laps(usable, per_lap)},"")'),
                 guarded(f"{n('lap')}+C{r}"),
                 guarded(f"C{r}*{n('pace')}"),
             ],
