@@ -336,4 +336,49 @@ WinDarab telemetry.
 
 ---
 
-<!-- next requirement: R9 -->
+## R9 — Live weather, and odds over a span of race (2026-12-14) 📝
+
+**Asked:** "add a real feed of weather to everything. Maybe a little breakdown for the
+strategist. And it can feed into some of this other stuff too … if whatever API is getting
+weather is predicting this location has a 40% chance of rain within an hour, we kind of feed
+that in somehow. Same for historical stuff … consider how a race is inherently a span of
+time, not an instance."
+
+**Captured, not built.** Proposed shape:
+
+1. **Feed.** A forecast for the track's coordinates (already in `fcy.TRACKS`), every 5
+   minutes: 15-minute precipitation probability and amount for the next 2–4 hours, hourly
+   to the flag, air temperature, wind. Candidates: Open-Meteo (worldwide, no key; free only
+   for non-commercial use, so a team needs its paid plan) or the US National Weather Service
+   (free, hourly only, US only: no CTMP). Every fetched forecast is kept, so a debrief can see
+   what was predicted when.
+2. **Breakdown on the sheet.** P(rain starts before our max lap), P(rain before the flag),
+   the next 2 hours in 15-minute steps, and the forecast's track record: how often its
+   probabilities came true (calibration).
+3. **Into the FCY odds, as a span.** A forecast gives p(t), the chance of rain in each
+   15-minute step. That is not the chance it rains at some point in a window. Rain
+   persists once it starts, so the chance it has started by time t is close to the running
+   maximum C(t) of p, not their sum (and at most 1 − ∏(1 − p), if the steps were
+   independent). The odds then mix whole paths, not rates:
+
+   P(no FCY in [0, H]) = (1 − C(H))·e^(−Λdry(0,H)) + Σ_k ΔC_k·e^(−Λdry(0,t_k) − Λwet(t_k,H))
+
+   where ΔC_k is the chance rain starts in step k. Averaging the rate instead
+   (1 − e^(−E[Λ])) overstates the odds, because e^(−Λ) is convex. The same mixture gives
+   E[cautions to the flag] and the count distribution P(n ≥ k) over the remaining race,
+   which is what stops-to-finish needs.
+4. **One definition of wet.** The model's "wet" is the field running 8%+ off its dry pace,
+   not "rain in the forecast". Live, the same test runs on the class's green laps, and the
+   forecast's p is mapped to P(the track goes wet), calibrated on history: archived
+   forecasts or reanalysis rain against the races the pace test flags as wet.
+5. **Elsewhere.** Wet laps burn less energy per lap and run longer, so the stint range in time
+   changes; pace and the skip-tires call change with it. Captions say when the weather moved a
+   number.
+
+**Open:** which provider (licence), whether the add-in or the HH plugin fetches (the plugin
+would put the forecast in the journal, so replays carry it, but must never block HH), and how
+much of the breakdown fits on the Strategy tab.
+
+---
+
+<!-- next requirement: R10 -->
