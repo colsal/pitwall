@@ -6,8 +6,8 @@ import re
 
 import pytest
 from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter
 
+from pitwall_workbook import race
 from pitwall_workbook.build import OUT, TABS, build
 from tests.workbook.calc import NA, Feed, calculate
 
@@ -149,7 +149,7 @@ def gt(book, feed: Feed, tmp_path, **inputs) -> dict[str, object]:
         sheet, cell = book.names[f"gt_{short}"].rsplit("!", 1)
         book.wb[sheet.strip("'")][cell.replace("$", "")] = value
     values = calculate(book.wb, feed, tmp_path)
-    out = {"status": values.get("GT!C1")}
+    out = {}
     for name, ref in book.names.items():
         if name.startswith("gt_"):
             sheet, cell = ref.rsplit("!", 1)
@@ -280,10 +280,11 @@ def test_pit_loss_follows_the_flag(book, tmp_path):
 
 def test_yellow_table_nets_off_yellow_burn(book, tmp_path):
     book_ws = book.wb["GT"]
-    top = row_of_in(book_ws, "H", "If the yellow ends in…") + 2
+    h, i, j = race.at("H"), race.at("I"), race.at("J")
+    top = row_of_in(book_ws, h, "If the yellow ends in…") + 3
     values = calculate(book.wb, race_feed(), tmp_path)
     rows = {
-        values.get(f"GT!H{r}"): (values.get(f"GT!I{r}"), values.get(f"GT!J{r}"))
+        values.get(f"GT!{h}{r}"): (values.get(f"GT!{i}{r}"), values.get(f"GT!{j}{r}"))
         for r in range(top, top + 6)
     }
     # yellow burn = 35% of 2.0% = 0.7% a lap (no yellow laps this stint)
@@ -321,13 +322,16 @@ def spread(book, tab: str, feed: Feed, tmp_path, **inputs) -> dict[float, dict[s
         ws[at[label]] = value
     top = row_of(ws, "Mileage") + 1
     values = calculate(book.wb, feed, tmp_path)
+    cols = (("per lap", "B"), ("laps", "C"), ("pit by", "D"), ("time", "E"))
+    if tab == "GT":
+        cols = tuple(
+            (k, race.at(c))
+            for k, c in zip(("per lap", "laps", "pit by", "time"), "BCEF", strict=True)
+        )
     out = {}
     for r in range(top, top + 13):
         m = ws[f"A{r}"].value
-        out[m] = {
-            key: values.get(f"{tab}!{col}{r}")
-            for key, col in (("per lap", "B"), ("laps", "C"), ("pit by", "D"), ("time", "E"))
-        }
+        out[m] = {key: values.get(f"{tab}!{col}{r}") for key, col in cols}
     return out
 
 
@@ -386,39 +390,61 @@ def rival_feed() -> Feed:
     return feed
 
 
-def rival_rows(book, feed: Feed, tmp_path) -> list[list[object]]:
+def rival_row(book, values, pos: str) -> dict[str, object]:
+    """One row of the rivals block by its Pos label ("Us", "P1", ...): the visible columns
+    by key, the 28 strip cells under "laps", and the hidden "opens" lap."""
     ws = book.wb["GT"]
-    top = row_of(ws, "P1")
-    values = calculate(book.wb, feed, tmp_path)
-    return [[values.get(f"GT!{c}{r}") for c in "ABCDEFGHIJKLM"] for r in range(top, top + 3)]
+    r = row_of_in(ws, race.STRIP["pos"][0], pos)
+    out = {
+        key: values.get(f"GT!{first}{r}") for key, (first, _) in race.STRIP.items() if key != "laps"
+    }
+    first_lap = race.STRIP["laps"][0]
+    out["laps"] = [values.get(f"GT!{race.col(first_lap, k)}{r}") for k in range(race.STRIP_LAPS)]
+    helper = race.col(race.HELPER_START, race.HELPERS.index("open"))
+    lap = race.col(race.HELPER_START, race.HELPERS.index("lap"))
+    opens, now = values.get(f"GT!{helper}{r}"), values.get(f"GT!{lap}{r}")
+    stops = values.get(f"GT!{race.col(race.HELPER_START, race.HELPERS.index('stops'))}{r}")
+    out["opens"] = now + opens if isinstance(opens, (int, float)) and stops else ""
+    return out
 
 
 def test_rivals_lap_and_time_with_range(book, tmp_path):
-    p1, p2, p3 = rival_rows(book, rival_feed(), tmp_path)
-    place, car, lap, left, burn, pace, lap_minus, lap_now, lap_plus, *times, plus_one = p1
-    assert (place, car, lap) == ("P1", "57", 30)
-    assert left == pytest.approx(0.40)
-    assert burn == pytest.approx(0.02)
-    assert (lap_minus, lap_now, lap_plus) == (47, 50, 53)  # 17 / 20 / 23 laps
-    assert times == pytest.approx([17 * 92 / 86400, 20 * 92 / 86400, 23 * 92 / 86400])
-    assert plus_one == pytest.approx(0.05)  # 21 laps x 2.0 / 40 - 1
-    assert p2[1] == CAR and p2[7] == 49  # our row agrees with "Pit by lap"
-    assert all(v == "" for v in p3[1:])  # nobody at P3
+    values = calculate(book.wb, rival_feed(), tmp_path)
+    p1 = rival_row(book, values, "P1")
+    assert (p1["car"], p1["pit_by"]) == ("57", 50)  # lap 30 + 20 laps
+    assert p1["left"] == pytest.approx(0.40)
+    assert p1["range"] == "(47–53)"  # 17 / 23 laps at 15% more / less burn
+    assert p1["runs"] == pytest.approx(20 * 92 / 86400)
+    assert p1["extra"] == "save 5%"  # 21 laps x 2.0 / 40 - 1
+    p2 = rival_row(book, values, "P2")
+    assert p2["car"] == CAR and p2["pit_by"] == 49  # our row agrees with "Pit by lap"
+    assert all(
+        v == "" for k, v in rival_row(book, values, "P3").items() if k not in ("pos", "laps")
+    )
 
 
 def test_rival_without_energy_data_stays_blank(book, tmp_path):
     feed = rival_feed()
     del feed.live[("57", "energy_used_stint")]
-    p1 = rival_rows(book, feed, tmp_path)[0]
-    assert p1[1] == "57" and p1[2] == 30
-    assert all(v == "" for v in p1[3:4] + p1[6:]), p1
+    p1 = rival_row(book, calculate(book.wb, feed, tmp_path), "P1")
+    assert p1["car"] == "57"
+    assert all(p1[k] == "" for k in ("left", "pit_by", "range", "runs", "extra")), p1
+    assert set(p1["laps"]) == {""}
+
+
+def test_save_answer_names_the_smallest_save(book, tmp_path):
+    assert gt(book, race_feed(), tmp_path)["save_answer"] == "Save 10.0% mileage to drop a stop"
+    feed = race_feed()
+    feed.live[("*", "time_remaining")] = "2700"  # the tank reaches the flag
+    assert gt(book, feed, tmp_path)["save_answer"] == "No stop left to save"
 
 
 def test_ladder_shows_stops_per_mileage(book, tmp_path):
     ws = book.wb["GT"]
     top = row_of(ws, "Mileage") + 1
     values = calculate(book.wb, race_feed(), tmp_path)
-    stops = {ws[f"A{r}"].value: values.get(f"GT!F{r}") for r in range(top, top + 13)}
+    g = race.at("G")
+    stops = {ws[f"A{r}"].value: values.get(f"GT!{g}{r}") for r in range(top, top + 13)}
     assert stops[0] == 1
     assert stops[0.075] == 1  # 39 laps in the tank
     assert stops[0.1] == 0  # 40 laps in the tank: the smallest save that drops the stop
@@ -427,24 +453,19 @@ def test_ladder_shows_stops_per_mileage(book, tmp_path):
 # ---- pit-window strips ------------------------------------------------------------------
 
 
-def strip_row(book, values, pos: str) -> tuple[list[object], object, object]:
-    ws = book.wb["GT"]
-    r = row_of_in(ws, "N", pos)
-    cells = [values.get(f"GT!{get_column_letter(16 + k)}{r}") for k in range(28)]
-    return cells, values.get(f"GT!AR{r}"), values.get(f"GT!AS{r}")
-
-
 def test_strips_colour_each_car_by_its_window(book, tmp_path):
     values = calculate(book.wb, rival_feed(), tmp_path)
-    us, opens, pit_by = strip_row(book, values, "Us")
-    assert (opens, pit_by) == (12, 49)
-    assert set(us) == {1}  # window open for the whole 28 laps, empty after lap 49
-    p1, opens, pit_by = strip_row(book, values, "P1")
-    assert (opens, pit_by) == (30, 50)
-    assert p1[:17] == [1] * 17 and p1[17:20] == [2] * 3 and p1[20:] == [3] * 8
+    us = rival_row(book, values, "Us")
+    assert (us["opens"], us["pit_by"]) == (12, 49)
+    assert set(us["laps"]) == {1}  # window open for the whole 28 laps, empty after lap 49
+    assert us["extra"] == "save 3%"  # 38 laps x 2.0 / 74.2 - 1 = 2.4%
+    p1 = rival_row(book, values, "P1")
+    assert (p1["opens"], p1["pit_by"]) == (30, 50)
+    laps = p1["laps"]
+    assert laps[:17] == [1] * 17 and laps[17:20] == [2] * 3 and laps[20:] == [3] * 8
 
 
 def test_strips_blank_when_feed_down(book, tmp_path):
     values = calculate(book.wb, race_feed(online=False), tmp_path)
-    us, opens, pit_by = strip_row(book, values, "Us")
-    assert set(us) == {""} and opens == "" and pit_by == ""
+    us = rival_row(book, values, "Us")
+    assert set(us["laps"]) == {""} and us["pit_by"] == "" and us["range"] == ""

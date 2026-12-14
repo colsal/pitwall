@@ -23,20 +23,25 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
   96 at 94.5% energy, 1.80% a lap, 52 laps of runway and pit by lap 58, with no environment
   variables involved.
 - **Workbook** (requirements R0–R2, plus R3, R5 and R6 built on assumptions):
-  - GT tab, one race screen (`src/pitwall_workbook/race.py`):
+  - GT tab, one race screen that fits half a 1920-pixel screen
+    (`src/pitwall_workbook/race.py`). Each block answers one question, answer first:
     - tiles for time left, the flag (coloured), laps to go, stops to finish, class position
-      and lap
-    - an energy card: energy left, green burn (override → 4-lap green average → starting
-      estimate), laps, pit-by lap and run time, plus the ±15% mileage ladder with stops left
-      per row; the smallest save that drops a stop turns green
-    - "If we pit this lap": window open or early, the lap the window opens, the fill to the
-      finish in % and MJ (the number the fuel rig takes), fuel time, tyre time beyond the fuel,
-      and pit loss
+      and lap (frozen at the top)
+    - "Our energy": a big pit-by lap, an energy bar, burn (override → 4-lap green average →
+      starting estimate), green pace and full-tank laps
+    - "If we pit this lap": a coloured verdict (window open / early / no stop needed), the
+      lap the window opens, the fill to the finish in % and MJ (the number the fuel rig
+      takes), fuel time, tyre time beyond the fuel, and pit loss
+    - "What if we save?": one line naming the smallest save that drops a stop, then the
+      ±15% mileage table with bars and stops per row
     - "If the yellow ends in 1–6 laps": green laps, pit-by lap and run time
-    - pit-window strips for us and every car in the class, 28 laps ahead
-    - the inputs, the car and track values (BoP pre-filled with the 2026 Rolex numbers;
-      the track book will fill the rest), and the rivals-in-class table below
-  - Checked in Excel on 2026-12-13 against the recorded Indy journal, replayed live.
+    - "Rivals in class": per car, energy left, pit-by lap with its ±15% range, the time it
+      can still run, the save that buys an extra lap (orange when it's small), and a 28-lap
+      pit-window strip
+    - the inputs, and the car and track values (BoP pre-filled with the 2026 Rolex numbers;
+      the track book will fill the rest)
+  - Checked in Excel on 2026-12-13 against the recorded Indy journal, replayed live, with
+    the window snapped to half the screen.
   - GS tab: still the older single-column layout, with fuel typed by hand (no GS fuel
     telemetry).
 - **Tests:** 130 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`) and 35 Python
