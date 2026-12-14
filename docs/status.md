@@ -1,0 +1,92 @@
+# Status
+
+_Where Pitwall stands and what's next. Updated 2026-12-13. Keep it short: history lives in git
+(`git log`), reasons in [decisions.md](decisions.md), plans in [roadmap.md](roadmap.md)._
+
+## In one paragraph
+
+Pitwall gives a race strategist live numbers in Excel. HH Timing, the team's timing app, runs a
+small Pitwall plugin that writes every lap, flag and energy reading to a journal file. An Excel
+add-in reads that file and feeds `PW.*` functions in a generated two-tab workbook (GT and GS).
+`Pitwall.exe` installs and repairs all of it from one double-click. Separately, a Python side
+mirrors IMSA's historical results into tidy CSVs, with an HTTP API and a Streamlit dashboard.
+
+## What works today
+
+Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 replay:
+
+- **Install and upgrade:** double-clicking `Pitwall.exe` installs everything per user, opens the
+  workbook, and upgrades an older install, moving `Documents\Pitwall` into AppData. Pitwall is
+  listed in Settings > Apps.
+- **Live chain:** HH → plugin → journal → add-in → workbook, with energy. The GT tab showed car
+  96 at 94.5% energy, 1.80% a lap, 52 laps of runway and pit by lap 58, with no environment
+  variables involved.
+- **Workbook** (requirements R0–R2):
+  - GT tab: session clock and flag, our car's pace and laps since the stop, energy left and green
+    burn (override → 4-lap green average → starting estimate), laps, lap and time to the stop,
+    the ±15% mileage spread, and the rivals-in-class board.
+  - GS tab: the same, with fuel typed by hand (no GS fuel telemetry).
+- **Tests:** 130 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`) and 35 Python
+  tests (`uv run pytest`), both in CI.
+
+## Parts
+
+| Part | Where | State |
+|---|---|---|
+| HH plugin (writes the journal) | `src/windows/HHTiming.JournalPlugin/` | Working. Channels in `channels.jsonc`. |
+| Excel add-in (`PW.*` functions) | `src/windows/Pitwall.Addin/` | Working. See [api.md](api.md). |
+| Launcher / installer (`Pitwall.exe`) | `src/windows/Pitwall.App/` | Working. Self-contained; installs .NET if needed. |
+| Workbook generator | `src/pitwall_workbook/` → `src/workbook/Pitwall.xlsx` | R0–R2 built |
+| Historical scraper + aggregator | `src/imsa_scraper/` | Working |
+| HTTP API + dashboard | `src/imsa_api/`, `src/app/` | Working |
+
+## Next, in order
+
+1. **Merge the open branches into `main`:** `app-appdata-install` (the app changes above) and
+   `docs-overhaul` (this doc set).
+2. **Check R2 (rivals board) against the Indy replay.** It couldn't be checked before, because
+   no replay we had carried energy.
+3. **Clean-PC test** ([test-plan](test-plan.md) T-5). Install on a PC with no .NET, including
+   the .NET download and the HH telemetry option on a project HH just created.
+4. **The strategist's newest asks (R3–R6 in [requirements](requirements.md)):** green-only lap
+   times, projections from average pace, running time after a full-course yellow, and stops to
+   the finish. Waiting on answers to the clarifying questions sent on 2026-12-08.
+5. **8-hour soak** (T-6): a full endurance replay at real speed.
+6. **A live session**, not a replay: practice or warm-up on a race weekend.
+
+## Known issues and loose ends
+
+- **Older MJ-based energy code is still in the add-in and plugin:** `PW.Energy`,
+  `PW.EnergySource`, `PW.EnergyEst`, `PW.EnergyLaps`, `PW.PitBy`, and the plugin's
+  `EnergyReader` (off in `channels.jsonc`). It was written in mid-2026 before we knew HH gives
+  energy as % of tank per stint. The workbook doesn't use any of it. Decide whether to remove it
+  or rework it to %.
+- **Every rebuild changes the add-in and plugin files,** so `Pitwall.exe` reinstalls them even
+  when the code didn't change. That's harmless, but `--check` then always shows something to do
+  on a dev PC.
+- **`Install-Pitwall.ps1` (the dev install script) still installs .NET 8 through winget.**
+  That's out of date: `Pitwall.exe` now offers .NET 10 itself, and the .NET SDK a developer
+  needs already includes a runtime. Remove that step from the script.
+- **Not code-signed.** Windows SmartScreen may warn on the first run of `Pitwall.exe`.
+- **No offline .NET install.** If a laptop has no .NET and no internet, setup stops and asks for
+  internet. Bundling Microsoft's installer would add about 60 MB.
+- **First rows of a replay load can be junk.** For example, `class` briefly read `%^&*&^%`. See
+  [hh-timing.md](hh-timing.md#gotchas).
+
+## Picking this up
+
+```powershell
+# build the app folder and install it on this PC (close HH and Excel first)
+src\windows\tools\Install-Pitwall.cmd
+# or just: build, then run dist\Pitwall\Pitwall.exe
+powershell -ExecutionPolicy Bypass -File src\windows\tools\Build-Pitwall.ps1
+dist\Pitwall\Pitwall.exe --check      # what setup would change; changes nothing
+
+# drive Excel without HH: a fake race journal
+powershell -ExecutionPolicy Bypass -File src\windows\tools\Simulate-Journal.ps1
+```
+
+For a real feed, load the Indy replay in HH ([hh-timing.md](hh-timing.md#loading-a-replay)).
+Then in Excel, `=PW.Status()` should read LIVE and `=PW.Diag()` names the journal being read.
+Journals are in `%LOCALAPPDATA%\Pitwall\Journals\<session>\journal.csv`. The launcher log is
+`%LOCALAPPDATA%\Pitwall\launcher.log`.
