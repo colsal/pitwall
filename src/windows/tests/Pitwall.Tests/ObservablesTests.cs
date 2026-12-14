@@ -94,7 +94,7 @@ namespace Pitwall.Tests
                 r.Apply($"1,t,hh,96,energy_used_stint,{used.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
                 r.Apply($"1,t,hh,96,lap_flag,{flag}");
                 r.Apply("1,t,hh,96,last_lap_s,100");
-                means.Add(new StatObservable(r, "96", JournalReader.EnergyLapChannel, "mean", 4, greenOnly: true).Compute());
+                means.Add(new StatObservable(r, "96", JournalReader.EnergyLapChannel, "mean", 4, only: LapKind.Green).Compute());
             }
 
             Lap(0.7, "Yellow");

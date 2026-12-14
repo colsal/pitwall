@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Xunit;
 using Pitwall.Addin;
 
@@ -180,6 +181,43 @@ namespace Pitwall.Tests
             r.Apply("1,t,hh,96,class_position,1");
 
             Assert.Equal("96", r.ClassCarAt("GTD", 1));
+            Assert.Equal("57", r.ClassCarAt("GTD", 2));        // pushed down, not lost
+        }
+
+        [Fact]
+        public void Yellow_laps_can_be_read_on_their_own()
+        {
+            var r = new JournalReader();
+            EnergyLap(r, "96", 2.0, "Green");
+            EnergyLap(r, "96", 2.7, "FullCourseYellow");                 // 0.7
+            EnergyLap(r, "96", 3.0, "FullCourseYellow", inLap: true);    // in-lap: neither
+            EnergyLap(r, "96", 3.6, "Code60");                           // 0.6
+
+            Assert.Equal(new[] { 0.7, 0.6 }, r.History("96", JournalReader.EnergyLapChannel, 0, LapKind.Yellow),
+                         new ToleranceComparer(1e-9));
+        }
+
+        private sealed class ToleranceComparer : IEqualityComparer<double>
+        {
+            private readonly double _tol;
+            public ToleranceComparer(double tol) => _tol = tol;
+            public bool Equals(double a, double b) => Math.Abs(a - b) <= _tol;
+            public int GetHashCode(double x) => 0;
+        }
+
+        [Fact]
+        public void Class_order_lists_every_car_once_while_claims_are_stale()
+        {
+            var r = new JournalReader();
+            foreach (string car in new[] { "57", "96", "12" }) r.Apply($"1,t,hh,{car},class,GTD");
+            r.Apply("1,t,hh,57,class_position,1");
+            r.Apply("1,t,hh,96,class_position,2");
+            r.Apply("1,t,hh,12,class_position,3");
+            System.Threading.Thread.Sleep(20);
+            r.Apply("1,t,hh,12,class_position,1");             // 12 passes both; they haven't crossed yet
+
+            Assert.Equal(new[] { "12", "57", "96" }, r.ClassOrder("GTD"));
+            Assert.Null(r.ClassCarAt("GTD", 4));
         }
         // ---- per-lap energy (derived "energy_lap") ------------------------------------
 
