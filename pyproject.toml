@@ -19,6 +19,7 @@ imsa-scrape = "imsa_scraper.scraper:main"
 imsa-aggregate = "imsa_scraper.aggregator:main"
 imsa-api = "imsa_api.__main__:main"
 pitwall-workbook = "pitwall_workbook.build:main"
+pitwall-history = "pitwall_workbook.history:main"
 
 [dependency-groups]
 dev = [

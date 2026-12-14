@@ -455,8 +455,46 @@ def class_dry_refs(race_list: list[dict]) -> dict[tuple[str, str, str], float]:
     return q.to_dict()
 
 
-def dataset(race_list: list[dict]) -> pd.DataFrame:
-    """Exposure bins of every race, with race-level covariates alongside."""
+TRACK_TEMP_F = (40.0, 160.0)  # outside this the sensor is off (32 = 0 °C default, -1766)
+
+
+def track_temp(bins: pd.DataFrame, r: dict, weather: pd.DataFrame | None) -> pd.Series:
+    """Track temperature, °F, at each bin's midpoint: the nearest weather sample within 15
+    minutes. NaN where the session has no usable reading."""
+    out = pd.Series(np.nan, index=bins.index)
+    track = BY_KEY.get(r["track"])
+    if weather is None or track is None or r["start_local"] is None:
+        return out
+    w = weather[
+        (weather["season"] == r["season"])
+        & (weather["series"] == r["series"])
+        & (weather["event"] == r["event"])
+        & (weather["session_timestamp"].astype(str) == str(r["session_timestamp"]))
+    ]
+    w = w[w["track_temp"].between(*TRACK_TEMP_F)].sort_values("time_utc_seconds")
+    if w.empty:
+        return out
+    from zoneinfo import ZoneInfo
+
+    start = r["start_local"].tz_localize(
+        ZoneInfo(track.tz), ambiguous=True, nonexistent="shift_forward"
+    )
+    mid = start.timestamp() + (bins["t0"] + bins["t1"]) / 2
+    left = pd.DataFrame({"utc": mid.to_numpy(), "i": bins.index}).sort_values("utc")
+    m = pd.merge_asof(
+        left,
+        w[["time_utc_seconds", "track_temp"]].astype(float),
+        left_on="utc",
+        right_on="time_utc_seconds",
+        direction="nearest",
+        tolerance=900.0,
+    )
+    return pd.Series(m["track_temp"].to_numpy(), index=m["i"]).reindex(bins.index)
+
+
+def dataset(race_list: list[dict], weather: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Exposure bins of every race, with race-level covariates alongside; track temperature
+    from `weather` (the weather table, race sessions) when given."""
     dry = class_dry_refs(race_list)
     frames = []
     for r in race_list:
@@ -483,5 +521,6 @@ def dataset(race_list: list[dict]) -> pd.DataFrame:
         ):
             bins[k] = r[k]
         bins["source"] = "flag" if r["flagged"] is not None else "pace"
+        bins["track_temp"] = track_temp(bins, r, weather)
         frames.append(bins)
     return pd.concat(frames, ignore_index=True)

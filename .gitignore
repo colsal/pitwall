@@ -2,6 +2,8 @@
 __pycache__
 .ipynb_checkpoints
 data/
+# the workbook's FCY model (aggregate statistics of public timing data): committed
+!src/pitwall_workbook/data/
 .venv/
 workbooks/
 # Packaged app (tools/Build-Pitwall.ps1)
