@@ -97,7 +97,7 @@ def social(width: int = 1280, height: int = 640) -> Image.Image:
     wordmark(d, 460, 205, 150)
     d.text(
         (466, 400),
-        "Live race strategy for IMSA, in Excel",
+        "Race strategy, live.",
         font=font(44, FONTS_REGULAR),
         fill=GREY_TEXT,
     )
