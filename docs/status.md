@@ -22,11 +22,23 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
 - **Live chain:** HH → plugin → journal → add-in → workbook, with energy. The GT tab showed car
   96 at 94.5% energy, 1.80% a lap, 52 laps of runway and pit by lap 58, with no environment
   variables involved.
-- **Workbook** (requirements R0–R2):
-  - GT tab: session clock and flag, our car's pace and laps since the stop, energy left and green
-    burn (override → 4-lap green average → starting estimate), laps, lap and time to the stop,
-    the ±15% mileage spread, and the rivals-in-class board.
-  - GS tab: the same, with fuel typed by hand (no GS fuel telemetry).
+- **Workbook** (requirements R0–R2, plus R3, R5 and R6 built on assumptions):
+  - GT tab, one race screen (`src/pitwall_workbook/race.py`):
+    - tiles for time left, the flag (coloured), laps to go, stops to finish, class position
+      and lap
+    - an energy card: energy left, green burn (override → 4-lap green average → starting
+      estimate), laps, pit-by lap and run time, plus the ±15% mileage ladder with stops left
+      per row; the smallest save that drops a stop turns green
+    - "If we pit this lap": window open or early, the lap the window opens, the fill to the
+      finish in % and MJ (the number the fuel rig takes), fuel time, tyre time beyond the fuel,
+      and pit loss
+    - "If the yellow ends in 1–6 laps": green laps, pit-by lap and run time
+    - pit-window strips for us and every car in the class, 28 laps ahead
+    - the inputs, the car and track values (BoP pre-filled with the 2026 Rolex numbers;
+      the track book will fill the rest), and the rivals-in-class table below
+  - Checked in Excel on 2026-12-13 against the recorded Indy journal, replayed live.
+  - GS tab: still the older single-column layout, with fuel typed by hand (no GS fuel
+    telemetry).
 - **Tests:** 130 C# unit tests (`dotnet test src/windows/tests/Pitwall.Tests`) and 35 Python
   tests (`uv run pytest`), both in CI.
 
@@ -45,13 +57,12 @@ Verified on 2026-12-13 on a fresh Windows 11 PC against the Indianapolis 2026 re
 
 1. **Merge the open branches into `main`:** `app-appdata-install` (the app changes above) and
    `docs-overhaul` (this doc set).
-2. **Check R2 (rivals board) against the Indy replay.** It couldn't be checked before, because
-   no replay we had carried energy.
+2. **Show the strategist the new GT race screen** and settle the open questions (R3–R6 in
+   [requirements](requirements.md)), then give GS the same layout.
 3. **Clean-PC test** ([test-plan](test-plan.md) T-5). Install on a PC with no .NET, including
    the .NET download and the HH telemetry option on a project HH just created.
-4. **The strategist's newest asks (R3–R6 in [requirements](requirements.md)):** green-only lap
-   times, projections from average pace, running time after a full-course yellow, and stops to
-   the finish. Waiting on answers to the clarifying questions sent on 2026-12-08.
+4. **Laps to go from the overall leader:** the flag falls when the overall leader crosses after
+   time expires, and we finish on our next crossing. Today it's time left ÷ our pace, ±1.
 5. **8-hour soak** (T-6): a full endurance replay at real speed.
 6. **A live session**, not a replay: practice or warm-up on a race weekend.
 

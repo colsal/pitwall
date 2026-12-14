@@ -146,11 +146,14 @@ on the GT tab.
 
 ---
 
-## R3 — Lap times: green laps only, and show the yellow 📝
+## R3 — Lap times: green laps only, and show the yellow 🛠
 
 **As asked (2026-12-08, after the strategist tried workbook v1; paraphrased from his email):**
 a lap-time feed alongside the fuel numbers, using **green laps only**. Never project anything
 from yellow laps or yellow fuel. Show clearly when a full-course yellow (FCY) is on.
+
+**Built on assumptions (2026-12-13), GT tab:** the flag tile turns yellow, red or green; pace
+and burn use green laps only. The recent-laps table waits for his answer.
 
 **Spec as it stands:** mostly a rule on top of what exists. Pace on both tabs already uses green
 laps (4-lap window). New: a visible FCY indicator, and a lap-time section (see the open
@@ -176,10 +179,14 @@ burn-off and tyre wear; something more involved using telemetry.
 
 ---
 
-## R5 — During a yellow: how long can we run once it goes green? 📝
+## R5 — During a yellow: how long can we run once it goes green? 🛠
 
 **As asked (2026-12-08, paraphrased):** during an FCY, show how long the car can run **after the
 race goes green again**, net of the fuel the remaining yellow laps will burn.
+
+**Built on assumptions (2026-12-13), GT tab:** "If the yellow ends in…" lists 1–6 more yellow
+laps, each with the green laps we can then run, the pit-by lap and the run time. Yellow burn is
+HH's yellow average this stint, else a typed ratio of green burn (35% by default).
 
 **Spec as it stands:** needs an expected number of yellow laps left (typed by the strategist)
 and a yellow burn rate (HH gives `energy_avg_yellow_lap`; GS is typed). Green running =
@@ -192,11 +199,24 @@ many yellow laps are left. Offered: a table of possibilities, e.g. "FCY ends in 
 
 ---
 
-## R6 — Stops to the finish 📝
+## R6 — Stops to the finish 🛠
 
 **As asked (2026-12-08, paraphrased):** a sheet that backs into the number of fuel stops needed
 to reach the end, assuming no more FCYs, from the time and laps left, fuel per stint and lap
 time.
+
+**Built on assumptions (2026-12-13), GT tab:**
+- A "Stops to finish" tile.
+- A stops-left column on every mileage row; the smallest save that drops a stop turns green.
+- "If we pit this lap" shows:
+  - whether the window is open (stopping now adds no stop)
+  - the lap it opens
+  - the fill to the finish in % and MJ
+  - the fuel time at the BoP rate
+  - the tyre time beyond the fuel
+- Every class car gets a pit-window strip.
+- The finish rule is confirmed: the flag falls when the overall leader crosses after time
+  expires (2026 Sporting Regulations, Art. 49).
 
 **Spec as it stands:** from time remaining and green pace, the laps left in the race; from a
 full stint's laps (tank ÷ green burn), the stops needed = ⌈(laps left − laps in this tank) ÷
