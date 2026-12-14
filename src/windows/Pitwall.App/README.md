@@ -27,10 +27,11 @@ Each step looks before it acts, so a launch on a healthy PC changes nothing.
 6. **Excel add-in.** Installs the `.xll` matching Excel's 32/64-bit build into
    `%LOCALAPPDATA%\Pitwall\Addin`.
 7. **Excel registration.** HKCU `OPEN` entry, so it loads with every workbook.
-8. **HH plugin.** Copies it to `Documents\HH Timing\Plugins\JournalBridge`. Waits if HH is
-   running.
+8. **HH plugin.** Copies it to `Documents\HH Timing\Plugins\JournalBridge`. If HH is running,
+   an update waits quietly (the running plugin keeps recording) and installs itself when HH
+   closes; only a first install, with nothing recording yet, is reported.
 9. **HH telemetry.** Adds `Enable Telemetry Reading` to HH's North America Alkamel V2 and IMSA
-   championships, so energy comes through. Waits if HH is running.
+   championships, so energy comes through. If HH is running, it's done when HH closes.
 10. **Workbook.** Installs `Pitwall.xlsx`. A newer version archives the old copy into `Archive\`
     and never overwrites the user's edits silently. On a developer PC (installed once from a
     build inside the repo, `dist\Pitwall`), it records the repo's `src\workbook\Pitwall.xlsx` in
@@ -38,8 +39,13 @@ Each step looks before it acts, so a launch on a healthy PC changes nothing.
     up on the next click of the shortcut. Delete `workbook-source.txt` to stop that.
 11. **Apps list.** Registers in Settings > Apps (`HKCU\...\Uninstall\Pitwall`).
 
+Anything that waits for HH Timing or Excel to close (plugin, telemetry option, add-in) is
+finished by a hidden `Pitwall.exe --finish-updates`, started by the launch: it checks every
+10 s, runs setup again once that program closes, logs what it did and exits (after 3 days at
+most). Nobody has to close HH and open Pitwall again.
+
 Everything is per user, so no admin rights are needed, apart from the one-time .NET install.
-Why each of these is the way it is: [`docs/decisions.md`](../../../docs/decisions.md) D17–D23.
+Why each of these is the way it is: [`docs/decisions.md`](../../../docs/decisions.md) D17–D23, D26 and D27.
 
 Log: `%LOCALAPPDATA%\Pitwall\launcher.log`.
 

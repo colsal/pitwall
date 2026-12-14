@@ -10,12 +10,13 @@ can pick it up cold. Project overview: [root README](../README.md). Agent workin
 |---|---|
 | [`status.md`](status.md) | You're picking up the work: what runs today, what's next, known issues, the commands to get going |
 | [`requirements.md`](requirements.md) | You're deciding what to build. The strategist's must-haves (R0–R6). **They override every other doc where they conflict.** |
-| [`decisions.md`](decisions.md) | You're about to change anything structural: why things are the way they are (D1–D25) |
+| [`decisions.md`](decisions.md) | You're about to change anything structural: why things are the way they are (D1–D27) |
 
 ## Reference
 
 | Doc | What's in it |
 |---|---|
+| [`gt-tab.md`](gt-tab.md) | How to read each block of the GT race screen: the detail the sheet leaves out |
 | [`api.md`](api.md) | Every interface: the `PW.*` worksheet functions, the journal and its channels, the HTTP API |
 | [`hh-timing.md`](hh-timing.md) | Everything known about HH Timing: where it keeps files, championships, the telemetry option, replays, the `.hhreplay` format, message names |
 | [`test-plan.md`](test-plan.md) | What still has to be proven before race day, and the race-day failure modes |

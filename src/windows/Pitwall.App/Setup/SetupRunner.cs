@@ -364,8 +364,9 @@ namespace Pitwall.App.Setup
             // HH keeps championships in memory and writes them back; an edit made under it
             // would be lost (or lose his). Wait for it to close.
             if (_machine.Processes.HHTimingRunning)
-                return StepResult.Warning(step, $"energy reading is off for {which}. Close HH Timing and "
-                                                + "open Pitwall again to switch it on.");
+                return StepResult.Warning(step, $"energy reading is off for {which}. It switches on by "
+                                                + "itself when HH Timing closes; restart HH Timing for energy.")
+                       with { Waits = WaitsFor.HHTiming };
             foreach (string f in files) HHTelemetryOption.Enable(f);
             return StepResult.Changed(step, "switched on energy reading for " + which
                                             + " (championship option \"" + HHTelemetryOption.OptionKey + "\")");
@@ -403,8 +404,8 @@ namespace Pitwall.App.Setup
             catch (IOException)
             {
                 // Excel holds the loaded .xll open. The old add-in keeps working meanwhile.
-                return StepResult.Warning(step, "an update is ready but Excel has the add-in open. "
-                                                + "Close Excel, then open Pitwall again.");
+                return StepResult.Pending(step, "an update installs itself when Excel closes; "
+                                                + "the current one keeps working", WaitsFor.Excel);
             }
             return StepResult.Changed(step, "installed the " + bits + " add-in");
         }
@@ -422,6 +423,8 @@ namespace Pitwall.App.Setup
                 : "registered; loads with Excel");
         }
 
+        private const string PluginDll = "HHTiming.JournalPlugin.dll";
+
         private StepResult Plugin()
         {
             const string step = "HH plugin";
@@ -435,8 +438,15 @@ namespace Pitwall.App.Setup
             // All or nothing: a new channels.jsonc next to an old DLL could ask for features
             // the old DLL lacks. HH locks the DLL while running, so wait for it to close.
             if (_machine.Processes.HHTimingRunning)
-                return StepResult.Warning(step, "an update is ready but HH Timing is running. "
-                                                + "Close HH Timing, then open Pitwall again.");
+            {
+                // The running plugin keeps recording, so an update is nothing to bother him with.
+                // No plugin at all is: nothing records until HH restarts with it.
+                if (File.Exists(Path.Combine(_layout.HHPluginDir, PluginDll)))
+                    return StepResult.Pending(step, "an update installs itself when HH Timing closes; "
+                                                    + "the current one keeps recording", WaitsFor.HHTiming);
+                return StepResult.Warning(step, "installs itself when HH Timing closes; restart HH Timing "
+                                                + "to start recording") with { Waits = WaitsFor.HHTiming };
+            }
             if (!_apply) return StepResult.Changed(step, $"would update {diff.Count} file(s)");
             FileSync.Copy(_layout.PayloadPluginDir, _layout.HHPluginDir, diff);
             return StepResult.Changed(step, "installed into HH Timing (" + diff.Count + " file(s))");

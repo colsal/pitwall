@@ -191,3 +191,11 @@ Regenerating the workbook didn't reach it without a rebuild and reinstall, which
 missed, so the user kept opening an old version. Changes to the add-in or the HH plugin
 still need `Install-Pitwall.cmd`; a workbook that calls a `PW.*` function the installed
 add-in lacks shows blanks until then.
+
+**D27. Updates that wait for HH or Excel install themselves; no popup.** (2026-12-13)
+When HH Timing or Excel holds a file Pitwall wants to update, the launch leaves a hidden
+`Pitwall.exe --finish-updates` running that applies it as soon as that program closes. An
+update to a plugin or add-in that's already working is not reported at all; only a state that
+loses data now (no plugin yet, energy reading off) still shows a note.
+_Why:_ the strategist keeps HH running all race weekend, so "close HH Timing, then open
+Pitwall again" popped up on every launch and the update never landed unless someone noticed.

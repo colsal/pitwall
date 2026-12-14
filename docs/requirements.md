@@ -181,7 +181,7 @@ that's what's wanted, or whether a longer or weighted average is needed.
 
 **Open question (sent 2026-12-08):** how does he project lap times today? Options offered:
 average or median green pace over the last N laps; a trend or regression that allows for fuel
-burn-off and tyre wear; something more involved using telemetry.
+burn-off and tire wear; something more involved using telemetry.
 
 ---
 
@@ -219,7 +219,7 @@ time.
   - the lap it opens
   - the fill to the finish in % and MJ
   - the fuel time at the BoP rate
-  - the tyre time beyond the fuel
+  - the tire time beyond the fuel
 - Every class car gets a pit-window strip.
 - The finish rule is confirmed: the flag falls when the overall leader crosses after time
   expires (2026 Sporting Regulations, Art. 49).

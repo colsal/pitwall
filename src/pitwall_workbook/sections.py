@@ -224,8 +224,8 @@ def mileage_spread(tab: Tab) -> None:
     usable = f"MAX(0,{n('left')}-{n('reserve')})"
     ok = f"AND(ISNUMBER({n('left')}),ISNUMBER({n('burn')}),{n('burn')}>0)"
 
-    tab.heading("Mileage spread — what if we run ±15%?", width=5)
-    tab.cells(["Mileage", "Per lap", "Laps", "Pit by lap", "Time"], font=BOLD)
+    tab.heading("What if we save?", width=5)
+    tab.cells(["Save", "Per lap", "Laps", "Pit by lap", "Time"], font=BOLD)
     for m in MILEAGE_STEPS:
         r = tab.row
         tab.cells(
@@ -239,4 +239,3 @@ def mileage_spread(tab: Tab) -> None:
             [SIGNED_PCT, burn_fmt, INT, INT, TIME],
             font=BOLD if m == 0 else BODY,
         )
-    tab.text("+ mileage = less per lap (saving). Whole laps; time at today's green pace.")
