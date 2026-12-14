@@ -1,3 +1,5 @@
+<img src="docs/images/pitwall-logo.png" alt="Pitwall logo" width="88" align="right">
+
 # IMSA Race Strategy Toolkit
 
 **Live race-strategy tools for a pit wall in the IMSA WeatherTech SportsCar Championship.**
