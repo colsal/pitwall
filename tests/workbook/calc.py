@@ -15,7 +15,6 @@ import formulas
 import numpy as np
 import schedula as sh
 from formulas.functions import Error
-from openpyxl import Workbook
 
 NA = Error.errors["#N/A"]
 
@@ -51,7 +50,10 @@ class Feed:
         def pw_stat(car, channel, how, window=None, green=None):
             if not self.online:
                 return NA
-            return self.stats.get((str(_arg(car)), str(_arg(channel)), str(_arg(how))), NA)
+            how = str(_arg(how))
+            if str(_arg(green)).lower() == "yellow":
+                how += ":yellow"
+            return self.stats.get((str(_arg(car)), str(_arg(channel)), how), NA)
 
         def pw_classcar(cls, position):
             if not self.online:
@@ -70,25 +72,67 @@ class Feed:
 
 _XLL = re.compile(r"_xll\.PW\.(\w+)\(")
 
+# The feed the stubs answer from. Compiled formulas keep the function objects they were built
+# with, so the stubs are fixed dispatchers and each calculation just swaps the feed.
+_feed = Feed()
 
-def calculate(wb: Workbook, feed: Feed, tmp_dir: Path) -> dict[str, object]:
-    """Values of every cell, keyed "GT!B21". `wb` is modified (formulas rewritten)."""
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for cell in row:
-                if isinstance(cell.value, str) and "_xll." in cell.value:
-                    cell.value = _XLL.sub(lambda m: "PW" + m.group(1).upper() + "(", cell.value)
-    path = tmp_dir / "calc.xlsx"
-    wb.save(path)
 
-    funcs = formulas.get_functions()
-    funcs.update(feed.functions())
-    solution = formulas.ExcelModel().loads(str(path)).finish().calculate()
+def _dispatch(name: str):
+    return lambda _tick, *args: _feed.functions()[name](*args)
 
-    values: dict[str, object] = {}
-    for ref, result in solution.items():
-        m = re.match(r"'\[[^]]+\](\w+)'!([A-Z]+\d+)$", ref)
-        if m:
-            v = _arg(result)
-            values[f"{m.group(1)}!{m.group(2)}"] = "" if v is sh.EMPTY else v
-    return values
+
+# The engine works out at compile time any formula whose arguments are all constants, such as
+# PW.Live("*","flag"), so it would never see a later feed. Every stub call gets this cell as a
+# first argument, changed on every calculation, so none is constant.
+_TICK = "Config!$Z$1"
+
+
+def _stub_call(m: re.Match) -> str:
+    rest = m.string[m.end() :]
+    sep = "" if rest.startswith(")") else ","
+    return f"PW{m.group(1).upper()}({_TICK}{sep}"
+
+
+class Model:
+    """The workbook compiled once (the slow part, ~6 s), then calculated for any feed and
+    typed inputs (~1 s each). One per test session."""
+
+    def __init__(self, tmp_dir: Path):
+        from pitwall_workbook.build import build
+
+        book = build()
+        self.names = book.names
+        for ws in book.wb.worksheets:
+            for row in ws.iter_rows():
+                for cell in row:
+                    if isinstance(cell.value, str) and "_xll." in cell.value:
+                        cell.value = _XLL.sub(_stub_call, cell.value)
+        book.wb["Config"]["Z1"] = 0
+        path = tmp_dir / "calc.xlsx"
+        book.wb.save(path)
+        formulas.get_functions().update({k: _dispatch(k) for k in Feed().functions()})
+        self._model = formulas.ExcelModel().loads(str(path)).finish()
+        self._file = path.name
+        self._ticks = 0
+
+    def _key(self, ref: str) -> str:
+        sheet, cell = ref.rsplit("!", 1)
+        return f"'[{self._file}]{sheet.strip(chr(39)).upper()}'!{cell.replace('$', '')}"
+
+    def calc(self, feed: Feed, cells: dict[str, object] | None = None, **names) -> dict:
+        """Values of every cell, keyed "GT!B21", with `names` (defined names, e.g.
+        gt_burn_start=0.02) and `cells` ("GS!B5": 10) typed in first."""
+        global _feed
+        _feed = feed
+        self._ticks += 1
+        inputs = {self._key(_TICK): self._ticks}
+        inputs |= {self._key(self.names[k]): v for k, v in names.items()}
+        inputs |= {self._key(k): v for k, v in (cells or {}).items()}
+        solution = self._model.calculate(inputs=inputs)
+        values: dict[str, object] = {}
+        for ref, result in solution.items():
+            m = re.match(r"'\[[^]]+\](\w+)'!([A-Z]+\d+)$", ref)
+            if m:
+                v = _arg(result)
+                values[f"{m.group(1)}!{m.group(2)}"] = "" if v is sh.EMPTY else v
+        return values
