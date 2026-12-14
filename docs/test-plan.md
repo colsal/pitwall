@@ -1,12 +1,18 @@
 # Test plan — what still has to be proven
 
-_Started 2026-12-02. A backlog, not a schedule: **nothing here is built or run yet** unless marked
-✅. Each item says what could go wrong, why it matters on race day, and how we'd prove it.
+_Started 2026-12-02, updated 2026-12-13. A backlog, not a schedule: **nothing here is built or
+run yet** unless marked ✅. Each item says what could go wrong, why it matters on race day, and how we'd prove it.
 Severity: 🔴 could lose us a race decision or the whole feed · 🟠 wrong or confusing numbers ·
 🟡 inconvenience._
 
-Already in place: 50 unit tests on the pure logic (`dotnet test src/windows/tests/Pitwall.Tests`),
-the journal simulator, and one manual end-to-end check against a real HH session (2026-12-02).
+Already in place:
+- 130 C# unit tests on the pure logic: journal reading, the maths, every setup step against
+  fakes (`dotnet test src/windows/tests/Pitwall.Tests`).
+- 35 Python tests, including the workbook calculated with the add-in stubbed (`uv run pytest`).
+- The journal simulator (`src/windows/tools/Simulate-Journal.ps1`).
+- ✅ Manual end-to-end runs against real HH sessions: 2026-12-02, and 2026-12-13 on a fresh
+  Windows 11 PC with the Indy replay, energy included. The 2026-12-13 run also covered install,
+  upgrade from `Documents\Pitwall`, and one replay load giving exactly one journal.
 
 ---
 
@@ -18,7 +24,7 @@ the journal simulator, and one manual end-to-end check against a real HH session
 | T-2 | **Real-race regression test**: a trimmed real journal (e.g. WGI 2026, car 96) committed as a test file, with expected answers (lap 171 → 14 laps since last stop, stop history, energy estimate). | Calculations stay right as code changes. |
 | T-3 | **HH update check**: after every HH update, re-run discovery and diff field names against `docs/reference/discovery-*.log`. | A renamed/missing HH field is caught before a race, not during. |
 | T-4 | **Version stamps + pre-race health check**: add-in, plugin and workbook carry versions; the launcher warns on mismatch, on expected channels missing, and on another add-in having loaded a different .NET. | Silent mismatches become visible. |
-| T-5 | **Clean-machine test** in a VM or spare laptop: Windows 11, 32-bit Excel, no .NET, Documents on OneDrive. (This PC is Windows 10 Home: no Windows Sandbox.) | It installs and runs somewhere that isn't the dev box. |
+| T-5 | **Clean-machine test** in a VM or spare laptop: Windows 11, 32-bit Excel, **no .NET at all** (Pitwall must offer the .NET 10 install, then work), no HH project yet, then a new HH project (does the telemetry option get added on the next launch?). The dev PC is Windows 11 Home, which has no Windows Sandbox, so use a VM or a spare laptop. | It installs and runs somewhere that isn't the dev box. |
 | T-6 | **8-hour soak** (bridge task T8): a full endurance replay at real speed. | Memory, CPU, file size and Excel responsiveness hold for a whole race. |
 
 ## 2. Race-day failure modes that need confirming
@@ -28,8 +34,10 @@ the journal simulator, and one manual end-to-end check against a real HH session
   pre-race check warns if sleep is on, power is on battery, or an update reboot is pending.
 - 🔴 **Disk full / journal can't be written.** An 8-hour race of all cars must fit, plus 60 kept
   sessions. Test: measure journal size per hour in the soak; fail loudly on write errors.
-- 🟠 **Antivirus or OneDrive locks the journal while it's being written** (Documents synced to
-  OneDrive is common). Test: run with OneDrive sync on; confirm no write failures or lag.
+- 🟠 **Antivirus locks the journal while it's being written.** Journals moved out of Documents
+  (OneDrive) into `%LOCALAPPDATA%\Pitwall` on 2026-12-13, but the HH plugin still lives in
+  `Documents\HH Timing`. Test: run with OneDrive sync and an antivirus on; confirm no write
+  failures or lag.
 - 🟠 **Company-managed PC** blocks unsigned add-ins, PowerShell scripts or `-ExecutionPolicy Bypass`.
   Test on a locked-down machine; consider code-signing the `.xll` and scripts.
 - 🟡 **Regional settings** (decimal comma, other date/time formats) break `TEXT()` formats or number
@@ -38,7 +46,10 @@ the journal simulator, and one manual end-to-end check against a real HH session
 
 ### Excel
 - 🔴 **Another add-in already loaded a different .NET version.** Excel can run only one modern .NET
-  per process; ours needs .NET 8. Test with a .NET 6 Excel-DNA add-in loaded first.
+  per process. Ours asks for .NET 8 or newer (`Pitwall.Addin.dna`); if another add-in loads .NET 6
+  first, ours fails with `#NAME?` everywhere. The same failure, from .NET 6 being picked by
+  default, was found and fixed on 2026-12-13 ([D20](decisions.md)). Test with a .NET 6 Excel-DNA
+  add-in loaded first.
 - 🔴 **Excel in manual calculation mode**, or the add-in moved to "Disabled Items" after a crash:
   cells silently stop updating. Test: the workbook/launcher detects both and says so.
 - 🟠 **Strategist overwrites a formula cell** by accident. Test: sheet protection on formula cells,
@@ -72,8 +83,9 @@ the journal simulator, and one manual end-to-end check against a real HH session
   number changed mid-season.
 
 ### The numbers
-- 🔴 **By-lap fuel/energy units.** When the real replay arrives: MJ or % of tank? Per lap or remaining?
-  Reset at each stop? Confirm before trusting any fuel window.
+- ✅ **Energy units.** HH gives % of tank per stint (start, used, averages), resetting at each
+  stop. The raw telemetry is % of tank at 0.1% resolution. Confirmed on the Indy replay,
+  2026-12-13. Still to confirm: the same on a live session.
 - 🔴 **Yellow laps polluting the average.** Requirement: green-flag laps only. Confirm the flag lines
   up with the right lap (flag changes mid-lap; pit laps; restarts).
 - 🟠 **Estimate vs telemetry swap.** When real energy appears or drops out, the value and its HH/EST
@@ -90,4 +102,8 @@ the journal simulator, and one manual end-to-end check against a real HH session
   test the strategist actually notices.
 - 🟠 **Rollback**: a bad new version the night before a race. Keep the previous installer and
   workbook; test going back.
-- 🟡 Uninstall leaves the machine clean (registry, env var, icons).
+- 🟡 Uninstall (Settings > Apps, or `Pitwall.exe --uninstall`) leaves the machine clean: Excel
+  registration, shortcuts, the Apps entry, the HH plugin and the program folder go, while the
+  workbook and journals stay. Unit-tested; prove on a real PC.
+- 🟠 **The HH telemetry option** is added only while HH is closed. Check that an engineer who
+  always has HH open still gets it, or at least sees the warning.

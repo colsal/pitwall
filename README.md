@@ -114,5 +114,5 @@ src/
   imsa_api/                   HTTP API and data layer
   app/                        Streamlit dashboard
 tests/                        pytest suites
-docs/                         API reference and screenshots
+docs/                         status, requirements, decisions, API reference (map: docs/README.md)
 ```

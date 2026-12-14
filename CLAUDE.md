@@ -9,7 +9,7 @@ Race-strategy tooling for IMSA: WeatherTech SportsCar Championship (`wsc`) and M
 1. **Live bridge (C#, Windows)** — `src/windows/`. HH Timing plugin → append-only `journal.csv` → Excel-DNA add-in exposing `PW.*` worksheet functions. Plus `src/workbook/`, which generates the strategy workbook wired to those functions. This is the active work.
 2. **Historical data (Python)** — `scraper.py` mirrors `https://imsa.results.alkamelcloud.com` into `data/raw/Results/` (gzipped); `aggregator.py` builds tidy per-table CSVs in `data/processed/`; a Streamlit app explores them.
 
-**Direction:** `docs/strategist-requirements.md` holds the strategist's must-haves and **overrides** older plans (`docs/vision/`) where they conflict. Requirements there are captured first and built only when the user says so. Resume bridge work from `docs/bridge-status.md`; `docs/README.md` maps every doc.
+**Direction:** `docs/requirements.md` holds the strategist's must-haves and **overrides** older plans (`docs/archive/`) where they conflict. Requirements there are captured first and built only when the user says so. Start from `docs/status.md` (where things stand, what's next); `docs/decisions.md` says why things are the way they are; `docs/README.md` maps every doc.
 
 ## Common commands
 

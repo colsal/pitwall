@@ -1,0 +1,182 @@
+# Decisions
+
+_Why Pitwall is built the way it is. Read this before changing anything structural. An entry
+here is a choice made on purpose, often after a failure. Undoing one without reading why is how
+old bugs come back._
+
+Each entry has the decision, the reason, and the date. To change one, add a new entry that
+supersedes it. Don't edit the old one.
+
+**Contents**
+- [Direction](#direction): D1–D3
+- [The bridge (HH → journal → Excel)](#the-bridge-hh--journal--excel): D4–D12
+- [The workbook](#the-workbook): D13–D16
+- [Installing on a strategist's laptop](#installing-on-a-strategists-laptop): D17–D23
+- [Working on the repo](#working-on-the-repo): D24–D25
+
+---
+
+## Direction
+
+**D1. The strategist's requirements win.** (2026-12-01)
+[`requirements.md`](requirements.md) overrides every older plan, including the archived vision
+docs. The code built before then is still the foundation; only the direction changed.
+
+**D2. Context, never commands.** (mid-2026, still holds)
+Pitwall shows numbers: laps left, time left, ranges. It never says "pit" or "don't pit". The
+strategist decides.
+
+**D3. Accurate before clever.** (mid-2026, still holds)
+A simple number that is right beats a model that is impressive. Every projection uses
+green-flag laps only, rounds laps down, and shows its inputs. Models come after the simple
+version has been trusted in a race.
+
+## The bridge (HH → journal → Excel)
+
+**D4. Two halves joined by a plain CSV file, the journal.** (June 2026)
+The HH plugin only writes `journal.csv`; the Excel add-in only reads it. Neither knows the other
+exists.
+_Why:_ either half can crash, update or be replaced without touching the other. A journal can
+be replayed later to test anything. It's also why switching from HH to WinDarab later
+means writing a new producer, not rebuilding Pitwall.
+
+**D5. The journal schema is frozen.** (June 2026)
+The columns are `seq, ts_utc, source, car, channel, value`. To capture something new, add a
+`channel` value; never add a column.
+_Why:_ every reader (the add-in, `imsa_api/live.py`, tests, old journals) keeps working. `source`
+says which producer wrote a row (`hh` today), so another source can sit beside it.
+
+**D6. What gets captured is config, not code.** (June 2026)
+Channels are listed in `HHTiming.JournalPlugin/channels.jsonc`. Setting `"discovery": true` logs
+the names HH really sends, which is how every channel was found. The evidence is in
+[`reference/`](reference/).
+_Why:_ HH's message and field names aren't documented, and our first guesses were wrong for 3 of
+5 channels.
+
+**D7. The plugin never throws into HH and never blocks it.** (June 2026)
+Every handler is guarded. File writes happen on a background thread with a 1-second buffered
+flush. On a fatal error the plugin stays loaded but does nothing, and logs why.
+_Why:_ HH is the team's timing screen. Pitwall must never be the reason it hangs mid-race.
+
+**D8. A new journal folder per session, but only once a real car shows up.** (rolls: 2026-06-29;
+car rule: 2026-12-13)
+HH sends `ResetUIUpdateMessage(ItemID="All")` when a new session loads, and the plugin starts a
+new folder then. A folder counts as "has data" only after a row for a real car arrives.
+_Why:_ HH reuses one plugin instance across sessions. While a replay loads, it fires several
+resets, each followed by session-wide placeholders (`time_remaining=-1`, `flag=Green`). Counting
+those split one load into several tiny journals.
+
+**D9. Session-wide channels use car `"*"`.** (2026-07-01)
+`time_remaining`, `session_time` and `flag` aren't about one car, so `PW.Live("96","flag")` is
+`#N/A` by design. Use `PW.Live("*","flag")`.
+
+**D10. The add-in never writes to the workbook, and every live cell is `IFERROR`-wrapped.**
+(June 2026)
+When the feed is down, cells go blank and the status cell says OFFLINE. The workbook is then
+an ordinary manual workbook.
+_Why:_ a broken feed must look broken, never like stale numbers that are still live. A workbook
+the add-in never touches can't be corrupted by it.
+
+**D11. Manual entry always beats live.** (2026-12-01)
+Wherever a live average feeds a number, there's a blue input cell that overrides it.
+_Why:_ the strategist often knows the number better than the feed does (fuel fills, a planned
+save).
+
+**D12. Derived numbers belong in the add-in; the journal stays raw.** (2026-12-03)
+For example, per-lap energy burn (`energy_lap`) is computed by the add-in from HH's cumulative
+`energy_used_stint`. Modelled values get their own function names (`PW.EnergyEst`) so an
+estimate is never mistaken for a measurement.
+_Why:_ a journal of raw facts can be re-processed when the maths improves. A journal with
+derived values bakes old maths in.
+
+## The workbook
+
+**D13. A new two-tab workbook, not a port of the strategist's own.** (2026-12-01)
+`Pitwall.xlsx` has a GT tab and a GS tab, plus a hidden Config tab. The strategist's existing
+workbook stays as it is, and we never wire into it.
+
+**D14. The workbook is generated by Python, and the `.xlsx` is committed.** (2026-12-03)
+`uv run pitwall-workbook` writes `src/workbook/Pitwall.xlsx`. Commit both together.
+_Why:_ the generator keeps the layout consistent and testable: `tests/workbook` calculates the
+real formulas with `PW.*` stubbed. It's committed because `Pitwall.exe` installs it on laptops
+that have no Python.
+
+**D15. No code in the workbook. C# add-in, no VBA.** (mid-2026)
+The add-in uses Excel-DNA. Live values arrive through RTD, Excel's own push channel, so the
+workbook is a plain `.xlsx` with no macros.
+_Why:_ a macro-security prompt will one day get "Disable" clicked mid-race. VBA can't be
+unit-tested. Excel-DNA gives real tests, logging and git history. Full comparison:
+[archive](archive/live-strategy-architecture.md#4-the-c-decision-settled).
+
+**D16. Standing number rules.** (2026-12-01, the strategist's)
+These are rules for the numbers on the sheet, not settings:
+- Always show both the lap a car can reach and the time it can run.
+- Laps are whole and rounded down.
+- No distance.
+- Burn and pace come from green laps only, using a 4-lap rolling window (a setting).
+- Never project from yellow laps.
+
+## Installing on a strategist's laptop
+
+**D17. `Pitwall.exe` does all the setup itself.** (2026-12-13)
+Anyone, engineer or strategist, can double-click it and get a working install. Nothing may
+depend on a manual step, a dev tool, or a setting that only exists on the dev machine.
+Every step is idempotent and checks before it acts, and `--check` shows what it would do.
+_Why:_ it gets installed on laptops by people who won't debug it.
+
+**D18. Per-user install, no admin rights**, apart from the one-time .NET install. (2026-12-03)
+Program files go in `%LOCALAPPDATA%\Programs\Pitwall`. Excel registration goes in HKCU (no
+"Add-ins" checkbox to tick). Pitwall is listed in Settings > Apps through
+`HKCU\...\Uninstall\Pitwall`, the standard per-user entry every app writes, so it can be
+uninstalled like anything else.
+
+**D19. Pitwall's files live in AppData, never in Documents.** (2026-12-13)
+Data (workbook, journals, add-in copy, settings, log) goes in `%LOCALAPPDATA%\Pitwall`. The one
+exception is the HH plugin, which has to sit in `Documents\HH Timing\Plugins` because that's
+where HH loads plugins from. Builds before 2026-12-13 used `Documents\Pitwall`; `Pitwall.exe`
+moves that folder on its next launch. If the workbook is open, it waits and doesn't replace it.
+_Why:_ like any app, Pitwall should have its own folder. Documents is often synced by OneDrive,
+which locks files mid-write.
+
+**D20. The add-in names its own .NET runtime; no environment variable.** (2026-12-13; replaces
+the earlier `DOTNET_ROLL_FORWARD=Major`)
+`Pitwall.Addin.dna` sets `RuntimeVersion="v8.0" RollForward="Major"`, so it uses .NET 8 if
+present, else the next newer runtime. Setup removes the old user-wide variable.
+_Why:_ without it, Excel-DNA loads .NET 6 whenever .NET 6 is installed. The add-in then fails
+("No objects loaded"), and every `PW.*` cell shows `#NAME?`. That's what happened on the new
+dev PC. A user-wide variable also changed how every other .NET program on the PC chose its
+runtime.
+
+**D21. `Pitwall.exe` carries its own .NET and installs the add-in's .NET if it's missing.**
+(2026-12-13)
+The launcher is self-contained (about 63 MB), so it runs on a bare PC. The add-in runs inside
+Excel, so it can't carry its own copy. It needs Microsoft's .NET Desktop Runtime on the PC.
+Before changing anything, the launcher checks for it. If it's missing, it offers to download
+and run Microsoft's official .NET 10 installer, which takes one Windows permission prompt. If
+the user declines, or the install fails, Pitwall stops without changing anything and explains
+why.
+_Why .NET 10:_ .NET 8 support ended in November 2026, and the add-in rolls forward to 10.
+
+**D22. Shortcuts behave like any installed app's.** (2026-12-13)
+The first install asks about Desktop and Start menu shortcuts and saves the answer in
+`settings.json`. A shortcut the user deletes stays deleted; a stale one is repaired.
+`Pitwall.exe --setup` asks again.
+
+**D23. Pitwall switches on HH's telemetry option itself.** (2026-12-13)
+HH reads IMSA's car telemetry, including energy, only when the championship has the option
+`Enable Telemetry Reading` = `true` (see [hh-timing.md](hh-timing.md#telemetry-energy)).
+Setup adds it to the **North America Alkamel V2** and **IMSA** championships of every HH project
+HH has opened. It runs only while HH is closed, keeps a `.pitwall-backup` copy, and never
+duplicates the option. It's tested byte for byte against the file HH writes itself.
+_Why:_ without the option there's no energy at all, and nobody on a new laptop would know to
+add it.
+
+## Working on the repo
+
+**D24. Team-internal material stays out of this repo.** (2026-12-03)
+The repo is public (`colsal/pitwall`). Team scripts, team network addresses and the
+strategist's own workbook stay out. `workbooks/` is gitignored for the strategist's files and
+must stay that way.
+
+**D25. Git: a feature branch per piece of work, small commits that each say why.** (2026-12-13)
+Nothing lands on `main` directly. Each commit can be reverted on its own.
