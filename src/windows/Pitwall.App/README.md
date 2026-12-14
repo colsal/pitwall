@@ -32,7 +32,10 @@ Each step looks before it acts, so a launch on a healthy PC changes nothing.
 9. **HH telemetry.** Adds `Enable Telemetry Reading` to HH's North America Alkamel V2 and IMSA
    championships, so energy comes through. Waits if HH is running.
 10. **Workbook.** Installs `Pitwall.xlsx`. A newer version archives the old copy into `Archive\`
-    and never overwrites the user's edits silently.
+    and never overwrites the user's edits silently. On a developer PC (installed once from a
+    build inside the repo, `dist\Pitwall`), it records the repo's `src\workbook\Pitwall.xlsx` in
+    `workbook-source.txt` and every launch follows that file, so a regenerated workbook shows
+    up on the next click of the shortcut. Delete `workbook-source.txt` to stop that.
 11. **Apps list.** Registers in Settings > Apps (`HKCU\...\Uninstall\Pitwall`).
 
 Everything is per user, so no admin rights are needed, apart from the one-time .NET install.

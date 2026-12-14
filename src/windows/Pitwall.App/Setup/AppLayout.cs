@@ -52,6 +52,27 @@ namespace Pitwall.App.Setup
         public string InstalledXll => Path.Combine(AddinDir, InstalledXllName);
         public string Workbook => Path.Combine(Home, WorkbookName);
         public string TemplateCopy => Path.Combine(Home, "Template", WorkbookName);
+        /// <summary>On a developer PC: names the repo's workbook, which launches then follow.</summary>
+        public string WorkbookSourceFile => Path.Combine(Home, "workbook-source.txt");
+
+        /// <summary>
+        /// The repo's generated workbook (src\workbook\Pitwall.xlsx) when this payload is a build
+        /// inside a checkout (repo\dist\Pitwall); null for any other payload, such as an
+        /// installer on the strategist's PC.
+        /// </summary>
+        public string RepoWorkbook
+        {
+            get
+            {
+                var payload = new DirectoryInfo(Path.GetFullPath(PayloadDir).TrimEnd('\\', '/'));
+                if (!string.Equals(payload.Name, "Pitwall", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(payload.Parent?.Name, "dist", StringComparison.OrdinalIgnoreCase)
+                    || payload.Parent.Parent == null)
+                    return null;
+                string repo = Path.Combine(payload.Parent.Parent.FullName, "src", "workbook", WorkbookName);
+                return File.Exists(repo) ? repo : null;
+            }
+        }
         public string ArchiveDir => Path.Combine(Home, "Archive");
         public string JournalsDir => Path.Combine(Home, "Journals");
         public string SettingsFile => Path.Combine(Home, "settings.json");
