@@ -216,6 +216,15 @@ namespace Pitwall.Addin
         private static double Dbl(object o, double fallback) => o is double d ? d : fallback;
 
         /// <summary>
+        /// Session time, in seconds, at which the session flag last went green after a
+        /// caution (yellow, code 60 or red). Blank until the first restart.
+        ///   =IFERROR(PW.Live("*","session_time")-PW.Restart(),"")   ' s since the restart
+        /// </summary>
+        [ExcelFunction(Name = "PW.Restart", Category = Category, Description = "Session time (s) of the last restart from a caution")]
+        public static object Restart()
+            => View("PW.Restart", new object[0], r => RaceView.Restart(r));
+
+        /// <summary>
         /// Cars in the session with at least one lap: all classes, or one.
         ///   =IFERROR(PW.Field(),"")        -> 47
         ///   =IFERROR(PW.Field("GTD"),"")   -> 22

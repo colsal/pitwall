@@ -228,14 +228,14 @@ namespace Pitwall.Addin
 
             // New session (pointer flipped to a new folder): drop the old snapshot so a
             // car from the previous race can't linger as a stale value, then full re-read.
-            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); }
+            if (current != _path) { _path = current; _offset = 0; _values.Clear(); _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); ResetRestarts(); }
             if (!File.Exists(_path)) return;
 
             using (var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 // File replaced/truncated: re-read from the top. Drop history too so the
                 // ring rebuilds cleanly from the file instead of double-counting rows.
-                if (fs.Length < _offset) { _offset = 0; _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); }
+                if (fs.Length < _offset) { _offset = 0; _history.Clear(); _lapState.Clear(); _lapEnergy.Clear(); _cars.Clear(); ResetRestarts(); }
                 fs.Seek(_offset, SeekOrigin.Begin);
                 using (var r = new StreamReader(fs))
                 {
@@ -259,6 +259,7 @@ namespace Pitwall.Addin
 
             string key = Key(car, channel);
             _values[key] = new Cell { Value = value, Utc = DateTime.UtcNow };
+            if (car == "*" && channel == "flag") { OnSessionFlag(value); return; }
 
             // Lap-state channels tag the samples that follow; they aren't samples themselves.
             switch (channel)
@@ -279,6 +280,28 @@ namespace Pitwall.Addin
                 else if (channel == "elapsed_s") LogCrossing(car, num);
                 else if (channel == "pit_lane_s") LogStop(car, num);
             }
+        }
+
+        // ---- restarts -------------------------------------------------------------------
+
+        // The session flag as last seen, and the session time (s) at which it last went
+        // green after a caution (yellow, code 60, red): the FCY model's restart covariate.
+        private string _sessionFlag;
+        private double _lastRestartS = double.NaN;
+
+        /// <summary>Session time, s, of the last restart from a caution; NaN when there has
+        /// been none this session.</summary>
+        public double LastRestartS => _lastRestartS;
+
+        private void ResetRestarts() { _sessionFlag = null; _lastRestartS = double.NaN; }
+
+        private void OnSessionFlag(string flag)
+        {
+            bool caution = _sessionFlag != null && (Strategy.IsYellow(_sessionFlag)
+                || _sessionFlag.IndexOf("Red", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (caution && Strategy.IsGreen(flag) && TryGetDouble("*", "session_time", out double t) && t >= 0)
+                _lastRestartS = t;
+            _sessionFlag = flag;
         }
 
         // ---- per-car race log -----------------------------------------------------------

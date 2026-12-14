@@ -290,6 +290,26 @@ namespace Pitwall.Tests
         }
 
         [Fact]
+        public void Restart_is_the_session_time_the_flag_went_green_after_a_caution()
+        {
+            var race = new Race();
+            Assert.Null(RaceView.Restart(race.R));
+            race.Row("*", "session_time", 600);
+            race.Row("*", "flag", "Green");                 // the start is not a restart
+            Assert.Null(RaceView.Restart(race.R));
+            race.Row("*", "session_time", 1200);
+            race.Row("*", "flag", "FullCourseYellow");
+            race.Row("*", "session_time", 1500);
+            race.Row("*", "flag", "Green");
+            Assert.Equal(1500.0, RaceView.Restart(race.R));
+            race.Row("*", "session_time", 2000);
+            race.Row("*", "flag", "Red");
+            race.Row("*", "session_time", 2900);
+            race.Row("*", "flag", "Green");
+            Assert.Equal(2900.0, RaceView.Restart(race.R));
+        }
+
+        [Fact]
         public void Field_counts_cars_with_a_class_and_a_lap()
         {
             var race = OneStop();

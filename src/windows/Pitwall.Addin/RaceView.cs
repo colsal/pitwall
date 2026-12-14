@@ -28,6 +28,9 @@ namespace Pitwall.Addin
 
         // ---- PW.Pit: one stop of one car --------------------------------------------------
 
+        /// <summary>Session time, s, of the last restart from a caution; null when none.</summary>
+        public static object Restart(JournalReader r) => Num(r.LastRestartS);
+
         /// <summary>Cars in the session (one class, or all when cls is empty) that have a class
         /// and at least one lap logged: the field size the FCY model takes.</summary>
         public static object Field(JournalReader r, string cls)
