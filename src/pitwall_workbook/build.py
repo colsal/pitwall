@@ -3,8 +3,9 @@
     uv run pitwall-workbook            # or: uv run python -m pitwall_workbook
 
 Tabs (requirement R0 in docs/strategist-requirements.md):
-  GT      visible  session, inputs, our GT car, energy, laps and time to the pit stop,
-                   mileage spread (R1), rivals in class (R2)
+  GT      visible  one race screen (race.py): tiles, energy with the mileage ladder (R1)
+                   and stops to finish (R6), "if we pit this lap" and the yellow table
+                   (R5), pit-window strips for the class, rivals in class (R2)
   GS      visible  session, inputs (fuel typed by hand), our GS car, to the pit stop,
                    mileage spread (R1)
   Config  hidden   shared settings (rolling-average window) and the add-in self-check
@@ -23,6 +24,7 @@ from pathlib import Path
 
 from openpyxl.workbook.defined_name import DefinedName
 
+from . import race
 from . import sections as s
 from .sheet import BOLD, GREY, INPUT, INPUT_LINE, RIGHT, Book, Tab, guarded
 
@@ -32,21 +34,7 @@ Section = Callable[[Tab], None]
 
 # tab title -> (default car, defined-name prefix, sections top to bottom)
 TABS: dict[str, tuple[str, str, list[Section]]] = {
-    "GT": (
-        "96",
-        "gt",
-        [
-            s.header,
-            s.session,
-            s.car_input,
-            s.energy_inputs,
-            s.our_car,
-            s.energy,
-            s.to_the_stop,
-            s.mileage_spread,
-            s.rivals,
-        ],
-    ),
+    "GT": ("96", "gt", [race.board]),
     "GS": (
         "95",
         "gs",
