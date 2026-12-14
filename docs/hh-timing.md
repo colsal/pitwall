@@ -142,14 +142,13 @@ isn't gzip), gunzip, then parse each line as JSON.
 Confirmed with discovery mode. Raw dumps are in [`reference/`](reference/), and the channel
 mapping is in `HHTiming.JournalPlugin/channels.jsonc`.
 
-| Message | Fields we use | Notes |
+| Message | Field → our channel | Notes |
 |---|---|---|
-| `LapUIUpdateMessage` | `Laptime`, lap number, `PowerMode` | `Laptime`, not `LapTime`. `PowerMode` is the deploy mode. |
-| `SessionStatusUIUpdateMessage` | `TimeRemaining` | Arrives as seconds (`21594`) in some sessions and `hh:mm:ss` text in others |
-| `TrackStatus` | flag | Not `FlagState` |
-| `PositionUIUpdateMessage` | `Position`, `PosType` | `Overall` and in-class |
-| `StintUIUpdateMessage` | `StartingLap`, energy fields | The stint anchor; energy as % of tank |
-| `InOutLapUIUpdateMessage` | `StintLapNumber`, in/out flags | `StintLapNumber` only updates on in/out laps, so laps this stint = `lap − stint_start_lap + 1` |
+| `LapUIUpdateMessage` | `LapNumber` → `lap`, `Laptime` → `last_lap_s`, `TrackStatus` → `lap_flag`, `IsInLap` / `IsOutLap` → `in_lap` / `out_lap`, `Position` → `position`, `PositionInClass` → `class_position`, `DriverName` → `driver`, `PowerMode` → `power_mode` | One per car per completed lap. `Laptime`, not `LapTime`. `PowerMode` is the deploy mode. |
+| `CarUIUpdateMessage` | `CategoryString` → `class` | |
+| `SessionStatusUIUpdateMessage` | `TimeRemaining` → `time_remaining`, `SessionTime` → `session_time`, `TrackStatus` → `flag` | Session-wide (car `*`). `TimeRemaining` arrives as seconds (`21594`) in some sessions and `hh:mm:ss` text in others. |
+| `StintUIUpdateMessage` (where `StintMessageType=CurrentStint`) | `StartingLap` → `stint_start_lap`, `EnergyAtStintStart` → `energy_stint_start`, `EnergyConsumedInStint` → `energy_used_stint`, `EnergyAveragePerLap` / `…PerGreenLap` / `…PerYellowLap` → `energy_avg_lap` / `energy_avg_green_lap` / `energy_avg_yellow_lap`, `NumberOfGreenLaps` → `stint_green_laps` | Energy is % of tank. It needs [telemetry on](#telemetry-energy). |
+| `InOutLapUIUpdateMessage` | `StintLapNumber` → `stint_lap` | Only updates on in/out laps, so use laps this stint = `lap − stint_start_lap + 1` |
 | `KilowattUIUpdateMessage` | none | Never fires in any session seen |
 
 ## Gotchas
