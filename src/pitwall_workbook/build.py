@@ -3,9 +3,10 @@
     uv run pitwall-workbook            # or: uv run python -m pitwall_workbook
 
 Tabs (requirement R0 in docs/strategist-requirements.md):
-  GT      visible  one race screen (race.py): tiles, energy with the mileage ladder (R1)
-                   and stops to finish (R6), "if we pit this lap" and the yellow table
-                   (R5), pit-window strips for the class, rivals in class (R2)
+  GT      visible  one race screen for half a 1920-pixel screen (race.py): tiles, our
+                   energy, "if we pit this lap", the mileage table (R1) with stops to
+                   finish (R6), the yellow table (R5), and the class rivals (R2), each
+                   with a pit-window strip
   GS      visible  session, inputs (fuel typed by hand), our GS car, to the pit stop,
                    mileage spread (R1)
   Config  hidden   shared settings (rolling-average window) and the add-in self-check
