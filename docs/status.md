@@ -1,7 +1,8 @@
 # Status
 
 _Where Pitwall stands and what's next. Updated 2026-12-13. Keep it short: history lives in git
-(`git log`), reasons in [decisions.md](decisions.md), plans in [roadmap.md](roadmap.md)._
+(`git log`), reasons in [decisions.md](decisions.md). The longer-term vision is in
+[archive/](archive/) until a roadmap is agreed._
 
 ## In one paragraph
 

@@ -37,8 +37,8 @@ version has been trusted in a race.
 The HH plugin only writes `journal.csv`; the Excel add-in only reads it. Neither knows the other
 exists.
 _Why:_ either half can crash, update or be replaced without touching the other. A journal can
-be replayed later to test anything. It's also why switching from HH to WinDarab
-([roadmap](roadmap.md)) means writing a new producer, not rebuilding Pitwall.
+be replayed later to test anything. It's also why switching from HH to WinDarab later
+means writing a new producer, not rebuilding Pitwall.
 
 **D5. The journal schema is frozen.** (June 2026)
 The columns are `seq, ts_utc, source, car, channel, value`. To capture something new, add a

@@ -11,9 +11,9 @@ per-car and session-wide channels both. What remains is measured energy telemetr
 on a telemetry-bearing session) and the reliability soak (T8). This document is the worker's
 contract: each task below can be picked up independently, with explicit acceptance criteria.
 
-Companion docs: [doc map](README.md) · [`bridge-status.md`](bridge-status.md) (live snapshot &
-next action) · [`live-strategy-architecture.md`](vision/live-strategy-architecture.md) (future spine) ·
-[`analytics-engine.md`](vision/analytics-engine.md) (future analytics plane). This plan covers **only
+Companion docs: [doc map](README.md) · [`bridge-status.md`](../status.md) (live snapshot &
+next action) · [`live-strategy-architecture.md`](live-strategy-architecture.md) (future spine) ·
+[`analytics-engine.md`](analytics-engine.md) (future analytics plane). This plan covers **only
 the race-critical bridge** — producer plugin, journal, consumer add-in.
 
 ## Task state at a glance
