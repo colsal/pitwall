@@ -16,6 +16,51 @@ namespace Pitwall.Tests
             public string Note { get; set; }
         }
 
+        private sealed class DriverMsg
+        {
+            public string DriverName { get; set; }
+            public double DrivingTime { get; set; }
+            public double? TimeUntilMinDrivingTimeReached { get; set; }
+        }
+
+        [Fact]
+        public void Channel_names_can_carry_a_property_of_the_message()
+        {
+            var m = new DriverMsg { DriverName = " Neil Verhagen ", DrivingTime = 1234.5 };
+            var def = new ChannelDef { Channel = "drive_s:{DriverName}" };
+            Assert.Equal("drive_s:Neil Verhagen", ChannelMap.ResolveChannel(m, def));
+            Assert.Equal("lap", ChannelMap.ResolveChannel(m, new ChannelDef { Channel = "lap" }));
+        }
+
+        [Fact]
+        public void A_channel_name_whose_property_is_empty_is_skipped()
+        {
+            var m = new DriverMsg { DriverName = "" };
+            Assert.Null(ChannelMap.ResolveChannel(m, new ChannelDef { Channel = "drive_s:{DriverName}" }));
+            Assert.Null(ChannelMap.ResolveChannel(m, new ChannelDef { Channel = "drive_s:{Nope}" }));
+            Assert.Null(ChannelMap.ResolveChannel(m, new ChannelDef { Channel = "drive_s:{DriverName" }));
+        }
+
+        [Fact]
+        public void A_pipe_in_a_name_cannot_split_the_add_ins_key()
+        {
+            var m = new DriverMsg { DriverName = "A|B" };
+            Assert.Equal("drive_s:A/B", ChannelMap.ResolveChannel(m, new ChannelDef { Channel = "drive_s:{DriverName}" }));
+        }
+
+        [Fact]
+        public void HHs_not_set_numbers_never_reach_the_journal()
+        {
+            var m = new Msg { Laptime = double.MaxValue };
+            Assert.Null(ChannelMap.ReadValue(m, "Laptime"));
+            m.Laptime = double.MinValue;
+            Assert.Null(ChannelMap.ReadValue(m, "Laptime"));
+            var d = new DriverMsg { TimeUntilMinDrivingTimeReached = 1.7976931348623157E+308 };
+            Assert.Null(ChannelMap.ReadValue(d, "TimeUntilMinDrivingTimeReached"));
+            d.TimeUntilMinDrivingTimeReached = -12.5;
+            Assert.Equal("-12.5", ChannelMap.ReadValue(d, "TimeUntilMinDrivingTimeReached"));
+        }
+
         [Fact]
         public void ReadValue_formats_double_invariantly()
         {

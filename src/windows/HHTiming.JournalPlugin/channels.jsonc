@@ -29,6 +29,10 @@
     //                     pit/lap estimates and has no TimeRemaining field)
     //   - flag:           "FlagState" -> "TrackStatus" (enum: Green/Yellow/Red)
     { "type": "LapUIUpdateMessage",           "property": "LapNumber",     "channel": "lap",            "enabled": true },
+    // Race time when the car crossed the line to finish that lap (s from the start). Must
+    // stay right after "lap": the add-in pairs the two, which gives exact gaps between any
+    // two cars at their latest common lap (laps down included), for the pit exit predictor.
+    { "type": "LapUIUpdateMessage",           "property": "ElapsedTime",   "channel": "elapsed_s",      "enabled": true },
 
     // ---- LAP STATE (added 2026-12-02) — ORDER MATTERS ---------------------------------
     // These describe the lap being reported and must stay ABOVE "Laptime": the add-in tags
@@ -80,7 +84,41 @@
     { "type": "StintUIUpdateMessage", "property": "NumberOfGreenLaps",         "channel": "stint_green_laps",      "enabled": true, "when": "StintMessageType=CurrentStint" },
 
     // Overall position (class position is above, with the lap state).
-    { "type": "LapUIUpdateMessage",   "property": "Position",                  "channel": "position",              "enabled": true }
+    { "type": "LapUIUpdateMessage",   "property": "Position",                  "channel": "position",              "enabled": true },
+
+    // ---- STRATEGY TOOLS (added 2026-12-14, requirements R8) ---------------------------
+    // Names confirmed in discovery-iwtc.log. HH's "not set" (±1.8E+308) never reaches the
+    // journal (ChannelMap.ReadValue), so half-finished messages simply write nothing.
+
+    // Pit stops, every car. HH sends several messages per stop (in, driver change, out) and
+    // resends past stops; the add-in keys each stop by its lap, so repeats are harmless.
+    // ORDER MATTERS: "pit_lane_s" last, because its arrival commits the stop with the values
+    // above it. pit_stop_s = stationary time; pit_lane_s = pit in to pit out.
+    { "type": "PitstopUIUpdateMessage", "property": "LapNumber",        "channel": "pit_lap",       "enabled": true },
+    { "type": "PitstopUIUpdateMessage", "property": "StopTime",         "channel": "pit_stop_s",    "enabled": true },
+    { "type": "PitstopUIUpdateMessage", "property": "IsFuelOnly",       "channel": "pit_fuel_only", "enabled": true },
+    { "type": "PitstopUIUpdateMessage", "property": "TrackStatus",      "channel": "pit_flag",      "enabled": true },
+    { "type": "PitstopUIUpdateMessage", "property": "PitInSessionTime", "channel": "pit_in_s",      "enabled": true },
+    { "type": "PitstopUIUpdateMessage", "property": "TotalTimeInPits",  "channel": "pit_lane_s",    "enabled": true },
+
+    // HH's own view of the current stint: lap-time trend (s per lap) and clean average lap.
+    { "type": "StintUIUpdateMessage", "property": "LaptimeDegradation",      "channel": "stint_deg",     "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "SanitizedAverageLaptime", "channel": "stint_avg_lap", "enabled": true, "when": "StintMessageType=CurrentStint" },
+    { "type": "StintUIUpdateMessage", "property": "StintNumber",             "channel": "stint_number",  "enabled": true, "when": "StintMessageType=CurrentStint" },
+
+    // HH's projection of the lap in progress, updated at every timing sector.
+    { "type": "SectorUIUpdateMessage", "property": "ProjectedLapTime", "channel": "projected_lap_s", "enabled": true },
+
+    // Driving time, one message per driver of each car: the driver's name goes into the
+    // channel ("drive_s:Jack Aitken") so drivers of one car don't overwrite each other.
+    // TimeUntil... are seconds until the minimum / maximum driving time is reached.
+    { "type": "DriverUIUpdateMessage", "property": "DrivingTime",                    "channel": "drive_s:{DriverName}",          "enabled": true },
+    { "type": "DriverUIUpdateMessage", "property": "TimeUntilMinDrivingTimeReached", "channel": "drive_min_left_s:{DriverName}", "enabled": true },
+    { "type": "DriverUIUpdateMessage", "property": "TimeUntilMaxDrivingTimeReached", "channel": "drive_max_left_s:{DriverName}", "enabled": true },
+    { "type": "DriverUIUpdateMessage", "property": "DriverCategorisation",           "channel": "driver_cat:{DriverName}",       "enabled": true },
+
+    // Car model (BoP makes cars of one model alike, so tire models can pool them).
+    { "type": "CarUIUpdateMessage", "property": "CarMake", "channel": "car_make", "enabled": true }
   ],
 
   // ---- ENERGY (experimental pull) --------------------------------------------

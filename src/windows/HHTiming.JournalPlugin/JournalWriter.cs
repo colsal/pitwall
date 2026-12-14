@@ -129,12 +129,14 @@ namespace HHTiming.JournalPlugin
                     if (!ChannelMap.Matches(message, def)) continue;
                     string value = ChannelMap.ReadValue(message, def.Property);
                     if (value == null) continue;              // property absent -> skip quietly
+                    string channel = ChannelMap.ResolveChannel(message, def);
+                    if (channel == null) continue;            // "{Property}" in the name had no value
 
-                    string key = carKey + "|" + def.Channel;
+                    string key = carKey + "|" + channel;
                     if (_last.TryGetValue(key, out string prev) && prev == value) continue;
 
                     _last[key] = value;
-                    _appender.Enqueue("hh", carKey, def.Channel, value);
+                    _appender.Enqueue("hh", carKey, channel, value);
                     // Only a row for a real car counts. HH fires session-wide placeholders
                     // (time_remaining=-1, session_time=-1, flag=Green) on every reset while a
                     // replay loads; counting those split one load into several tiny journals.
